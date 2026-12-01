@@ -70,12 +70,20 @@
 
 @section Scripts {
     <script>
-        // Nút Quay lại: về đúng trang vừa xem (trang chủ, cửa hàng, trang chi tiết khác...) và cuộn tới thẻ của sản phẩm này (#sp + mã); không có trang trước thì về danh sách sản phẩm.
+        // Nút Quay lại: về đúng trang vừa xem (trang chủ, cửa hàng, trang chi tiết khác...) và cuộn tới thẻ của sản phẩm này (#sp + mã); không có trang trước thì về danh sách sản phẩm. Trang trước được nhớ trong sessionStorage theo mã sản phẩm để sau khi bấm Thêm vào giỏ (trang tải lại, trang trước lúc đó chính là trang chi tiết) nút vẫn quay về đúng chỗ khách đang lướt.
         (function () {
             var b = document.getElementById('backBtn'); if (!b) return;
+            var key = 'detail-back-' + b.dataset.product;
             try {
                 var u = new URL(document.referrer);
-                if (u.origin === location.origin && u.pathname !== location.pathname) { u.hash = 'sp' + b.dataset.product; b.href = u.href; }
+                if (u.origin === location.origin && u.pathname !== location.pathname) {
+                    u.hash = 'sp' + b.dataset.product;
+                    try { sessionStorage.setItem(key, u.pathname + u.search + u.hash); } catch (e) { }
+                }
+            } catch (e) { }
+            try {
+                var saved = sessionStorage.getItem(key);
+                if (saved && saved.charAt(0) === '/' && saved.charAt(1) !== '/') b.href = saved;
             } catch (e) { }
         })();
     </script>

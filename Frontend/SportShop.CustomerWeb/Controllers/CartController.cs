@@ -31,16 +31,25 @@ public class CartController(DbStatus db, ShopStore shop, GuestStore guests) : Co
             : View(new CartPageVm(lines, shop.BestOrderPromo(ShopperId, subtotal), shop.OrderUpsell(ShopperId, lines, subtotal)));
     }
 
-    // Thêm vào giỏ: gọi ShopStore.AddToCart() kiểm tra tồn kho trong BIEN_THE_SP và lưu giỏ qua CartStore; buyNow = true thì chuyển thẳng sang Checkout.
+    // Thêm vào giỏ: gọi ShopStore.AddToCart() kiểm tra tồn kho trong BIEN_THE_SP và lưu giỏ qua CartStore, tải lại trang back (trang chi tiết) và đưa tên sản phẩm, phiên bản, số lượng vừa thêm (hoặc lỗi) vào TempData["CartAdded"] / TempData["CartAddError"] để _Layout hiện khung thông báo rõ ràng; buyNow = true thì chuyển thẳng sang Checkout.
     [HttpPost, ValidateAntiForgeryToken]
     public IActionResult Add(int variantId, int qty = 1, bool buyNow = false, string? back = null)
     {
         if (!db.IsConnected) return View("~/Views/Shop/NoDb.cshtml");
         EnsureShopper();
         var error = shop.AddToCart(HttpContext.Session, variantId, qty);
-        if (error != null) TempData["ShopError"] = error;
-        else TempData["ShopNotice"] = "Đã thêm vào giỏ hàng.";
-        if (error == null && buyNow) return RedirectToAction(nameof(Checkout));
+        if (error == null && buyNow)
+        {
+            TempData["ShopNotice"] = "Đã thêm vào giỏ hàng.";
+            return RedirectToAction(nameof(Checkout));
+        }
+        if (error != null) TempData["CartAddError"] = error;
+        else
+        {
+            var line = shop.CartLines(HttpContext.Session).FirstOrDefault(l => l.VariantId == variantId);
+            string text = line == null ? "" : line.Name + (string.IsNullOrEmpty(line.Label) ? "" : " (" + line.Label + ")") + " × " + qty;
+            TempData["CartAdded"] = System.Text.Json.JsonSerializer.Serialize(new { text, image = line?.Image ?? "" });
+        }
         return Url.IsLocalUrl(back) ? Redirect(back) : RedirectToAction(nameof(Index));
     }
 
@@ -48,10 +57,13 @@ public class CartController(DbStatus db, ShopStore shop, GuestStore guests) : Co
     [HttpPost, ValidateAntiForgeryToken]
     public IActionResult QuickAdd(int productId, string? back = null)
     {
-        if (!db.IsConnected) return View("~/Views/Shop/NoDb.cshtml");
+        // Gọi từ nút giỏ trên thẻ sản phẩm bằng fetch (shop.js): trả JSON { ok, message, count } để trang không phải tải lại.
+        bool ajax = Request.Headers["X-Requested-With"] == "XMLHttpRequest";
+        if (!db.IsConnected) return ajax ? Json(new { ok = false, message = "Chưa kết nối cơ sở dữ liệu.", count = 0 }) : View("~/Views/Shop/NoDb.cshtml");
         EnsureShopper();
         var variant = shop.Product(productId)?.Variants.Where(v => v.Stock > 0).OrderBy(v => v.Price).ThenBy(v => v.Id).FirstOrDefault();
         var error = variant == null ? "Sản phẩm đã hết hàng." : shop.AddToCart(HttpContext.Session, variant.Id, 1);
+        if (ajax) return Json(new { ok = error == null, message = error ?? "Đã thêm vào giỏ hàng.", count = shop.CartCount(HttpContext.Session) });
         if (error != null) TempData["ShopError"] = error;
         else TempData["ShopNotice"] = "Đã thêm vào giỏ hàng.";
         return Url.IsLocalUrl(back) ? Redirect(back) : RedirectToAction(nameof(Index));

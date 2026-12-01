@@ -3,7 +3,7 @@
     var id = ViewData["id"] as string ?? "tbl";
     var hint = ViewData["hint"] as string ?? "";
 }
-<section class="card dtable" id="@id" data-pagesize="@Model.PageSize" data-filter="@(Model.Filter == null ? "" : System.Text.Json.JsonSerializer.Serialize(Model.Filter, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase }))">
+<section class="card dtable@(string.IsNullOrEmpty(Model.CssClass) ? "" : " " + Model.CssClass)" id="@id" data-pagesize="@Model.PageSize" data-filter="@(Model.Filter == null ? "" : System.Text.Json.JsonSerializer.Serialize(Model.Filter, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase }))">
     @if (!string.IsNullOrEmpty(Model.Heading))
     {
         <div class="card-title">@Model.Heading</div>
@@ -55,7 +55,7 @@
             <tbody>
                 @foreach (var r in Model.Rows)
                 {
-                    <tr data-peek="@r.Url" data-f="@(r.Data == null ? "" : System.Text.Json.JsonSerializer.Serialize(r.Data))">
+                    <tr data-peek="@r.Url" data-f="@(r.Data == null ? "" : System.Text.Json.JsonSerializer.Serialize(r.Data))" data-search="@(r.Data != null && r.Data.TryGetValue("search", out var searchText) ? searchText : null)">
                         @foreach (var cell in r.Cells) { <td>@Fmt.Cell(cell)</td> }
                         @if (Model.ShowActions)
                         {

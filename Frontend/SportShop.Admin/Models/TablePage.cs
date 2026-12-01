@@ -38,6 +38,8 @@ public class TableSection
     public string? LockAction { get; init; }
     public string? RestoreAction { get; init; }
     public string RestoreLabel { get; init; } = "Khôi phục";
+    // Lớp CSS thêm vào thẻ bảng để tạo kiểu riêng cho một trang (ví dụ bảng hóa đơn).
+    public string CssClass { get; init; } = "";
 }
 
 // Dữ liệu trang danh sách dùng chung Views/Shared/Table.cshtml.

@@ -22,15 +22,15 @@ public class OrdersController(ShopData db) : Controller
         Quick = [new("Chờ xác nhận", "status", "eq", "Chờ xác nhận"), new("Đang giao", "status", "eq", "Đang giao"), new("Chưa thanh toán", "pay", "eq", "Chưa thanh toán")],
     };
 
-    // Bộ lọc "Tìm kiếm nâng cao" của bảng hóa đơn: tổng tiền (cột 4), ngày lập (cột 3), phương thức thanh toán, thu ngân, khuyến mãi và trạng thái (data-f).
+    // Bộ lọc "Tìm kiếm nâng cao" của bảng hóa đơn: tổng thanh toán (cột 6), ngày lập (cột 2), phương thức thanh toán, thu ngân, khuyến mãi và trạng thái (data-f).
     static readonly FilterSpec InvoiceFilter = new()
     {
         Id = "invoices", Noun = "hóa đơn",
         Fields =
         [
             new("pay", "Phương thức thanh toán", "select", Data: "pay"),
-            new("total", "Tổng tiền (đ)", "number", Col: 4),
-            new("date", "Ngày lập", "date", Col: 3),
+            new("total", "Tổng thanh toán (đ)", "number", Col: 6),
+            new("date", "Ngày lập", "date", Col: 2),
             new("cashier", "Thu ngân", "select", Data: "cashier"),
             new("promo", "Có dùng khuyến mãi", "select", Data: "promo", Options: ["Có", "Không"]),
             new("state", "Trạng thái", "select", Data: "state", Options: ["Đã thanh toán", "Đã hủy"]),
@@ -61,10 +61,12 @@ public class OrdersController(ShopData db) : Controller
     {
         ViewBag.Menu = "invoices";
         var rows = db.Orders.Where(o => o.Invoiced).OrderByDescending(o => o.Id).Select(o => new Row(
-            [o.Code, $"DH{o.Id:D5}", db.Customer(o.CustomerId).FullName, Fmt.DateTimeDot(o.Date), Fmt.Money(o.Total)],
+            [o.Code, $"DH{o.Id:D5}", Fmt.DateTimeDot(o.Date), Fmt.Money(o.Subtotal), string.IsNullOrEmpty(o.Voucher) ? "" : "[o]" + o.Voucher, o.Discount > 0 ? Fmt.Money(o.Discount) : "", Fmt.Money(o.Total)],
             Url.Action(nameof(Detail), new { id = o.Code, from = "invoices" }), o.Id, null,
             new()
             {
+                // Tên khách không còn là cột nhưng vẫn tìm được bằng ô tìm kiếm (data-search).
+                ["search"] = db.Customer(o.CustomerId).FullName,
                 ["pay"] = o.PayMethod, ["cashier"] = o.EmployeeId is int emp ? db.Employee(emp).FirstName : "Online",
                 ["promo"] = o.Discount > 0 || !string.IsNullOrEmpty(o.Voucher) ? "Có" : "Không", ["state"] = o.Status == "da_huy" ? "Đã hủy" : "Đã thanh toán",
             })).ToList();
@@ -73,8 +75,7 @@ public class OrdersController(ShopData db) : Controller
         {
             Title = "Quản lý hóa đơn",
             Subtitle = "Tra cứu và in hóa đơn bán hàng",
-            DetailHint = "Chọn một hóa đơn để xem chi tiết",
-            Sections = [new() { Columns = ["Số hóa đơn", "Mã đơn", "Khách hàng", "Ngày đặt", "Tổng thanh toán"], Rows = rows, Filter = InvoiceFilter, Entity = "order", ExportUrl = Url.Action(nameof(ExportInvoices)) }]
+            Sections = [new() { Columns = ["Số hóa đơn", "Mã đơn", "Ngày đặt", "Tổng tiền", "Mã khuyến mãi", "Số tiền giảm", "Tổng thanh toán"], Rows = rows, Filter = InvoiceFilter, Entity = "order", ExportUrl = Url.Action(nameof(ExportInvoices)), CssClass = "tbl-invoices" }]
         });
     }
 

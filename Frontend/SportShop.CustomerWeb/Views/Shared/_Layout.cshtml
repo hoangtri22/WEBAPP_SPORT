@@ -107,6 +107,8 @@
     <script src="~/js/shop.js" asp-append-version="true"></script>
     @if (TempData["ShopNotice"] is string shopNotice) { <script>showToast(@Json.Serialize(shopNotice));</script> }
     @if (TempData["ShopError"] is string shopError) { <script>showToast(@Json.Serialize(shopError));</script> }
+    @if (TempData["CartAdded"] is string cartAdded) { <script>(function () { var d = JSON.parse(@Json.Serialize(cartAdded)); showCartNotice(true, 'Đã thêm vào giỏ hàng', d.text, d.image); })();</script> }
+    @if (TempData["CartAddError"] is string cartAddError) { <script>showCartNotice(false, 'Chưa thêm được vào giỏ', @Json.Serialize(cartAddError));</script> }
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

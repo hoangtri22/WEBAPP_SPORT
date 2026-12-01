@@ -368,7 +368,7 @@ document.querySelectorAll('.dtable').forEach(function (card) {
     // Lọc hàng theo tìm kiếm rồi vẽ trang hiện tại và thanh phân trang.
     function render() {
         var matched = rows.filter(function (tr) {
-            var okQ = SearchKit.matches(tr.textContent, state.q);
+            var okQ = SearchKit.matches(tr.textContent + ' ' + (tr.getAttribute('data-search') || ''), state.q);
             var okA = !adv || adv.matches(tr);
             return okQ && okA;
         });
@@ -451,7 +451,8 @@ document.addEventListener('click', function (e) {
     // Đóng khung xem nhanh, bỏ đánh dấu dòng và trả lại menu trái nếu đã tự thu gọn.
     function close() {
         panel.hidden = true; current = '';
-        document.body.classList.remove('peek-open');
+        document.body.classList.remove('peek-open', 'peek-order-open');
+        panel.classList.remove('peek-order');
         if (autoCollapsed) { document.body.classList.remove('collapsed'); autoCollapsed = false; }
         rows.forEach(function (r) { r.classList.remove('peek-on'); });
     }
@@ -460,6 +461,10 @@ document.addEventListener('click', function (e) {
     function show(url) {
         panel.innerHTML = cache[url];
         pagePlainTables(panel);
+        // Khung chi tiết đơn hàng (Quản lý đơn đặt hàng và giao hàng) dùng giao diện rộng và gọn riêng (.peek-order).
+        var isOrder = Array.prototype.some.call(panel.querySelectorAll('.card-title'), function (el) { return el.textContent.trim() === 'Chi tiết đơn hàng'; });
+        panel.classList.toggle('peek-order', isOrder);
+        document.body.classList.toggle('peek-order-open', isOrder);
         panel.scrollTop = 0; panel.hidden = false;
         document.body.classList.add('peek-open');
         if (window.innerWidth < 1600 && !document.body.classList.contains('collapsed')) { document.body.classList.add('collapsed'); autoCollapsed = true; }

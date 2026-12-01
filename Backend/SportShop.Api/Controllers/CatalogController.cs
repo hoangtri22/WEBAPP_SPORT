@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
+using SportShop.Api.Catalog;
+using SportShop.Api.Media;
 using SportShop.Application.Catalog;
 using SportShop.Contracts.Catalog;
 
@@ -7,7 +9,7 @@ namespace SportShop.Api.Controllers;
 // API danh mục, sở thích, phương thức thanh toán, khuyến mãi; đọc qua ICatalogReader.
 [ApiController, Route("api/v1")]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
-public sealed class CatalogController(ICatalogReader reader, ICatalogClock clock) : ControllerBase
+public sealed class CatalogController(ICatalogReader reader, ICatalogClock clock, MediaUrlResolver media) : ControllerBase
 {
     /// <summary>Danh mục và số sản phẩm đang bán còn tồn kho, đọc qua ICatalogReader.CategoriesAsync().</summary>
     [HttpGet("categories")]
@@ -21,10 +23,16 @@ public sealed class CatalogController(ICatalogReader reader, ICatalogClock clock
     public async Task<ActionResult<IReadOnlyList<PromotionDto>>> Promotions(CancellationToken cancellationToken)
     {
         var promotions = await reader.PromotionsAsync(cancellationToken);
-        return Ok(promotions.Select(promotion => new PromotionDto(
-            promotion.PromotionId, promotion.Code, promotion.Name, promotion.Percent,
-            promotion.MaxDiscount, promotion.RequiredTier, promotion.PerCustomerLimit,
-            clock.WithOffset(promotion.StartsAt), clock.WithOffset(promotion.EndsAt))).ToArray());
+        return Ok(promotions.Select(promotion => CatalogMapping.Promotion(promotion, clock)).ToArray());
+    }
+
+    /// <summary>Các chương trình khuyến mãi đang hiệu lực kèm 3 nhóm ưu đãi (voucher, mức hóa đơn, sản phẩm giảm giá).</summary>
+    [HttpGet("promotions/campaigns")]
+    [ProducesResponseType<IReadOnlyList<PromotionCampaignDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<PromotionCampaignDto>>> PromotionCampaigns(CancellationToken cancellationToken)
+    {
+        var campaigns = await reader.PromotionCampaignsAsync(cancellationToken);
+        return Ok(campaigns.Select(campaign => CatalogMapping.Campaign(campaign, media, clock)).ToArray());
     }
 
     /// <summary>Danh sách sở thích thể thao cho hồ sơ khách hàng, đọc qua ICatalogReader.InterestsAsync().</summary>

@@ -46,7 +46,8 @@ public class CrudController(ShopCommands cmd) : Controller
             id > 0 && has("interests") ? cmd.CustomerInterests(id) : [],
             id > 0 && has("importlines") ? cmd.ImportLines(id) : [],
             id > 0 && has("questions") ? cmd.SurveyQuestions(id) : [],
-            id > 0 && has("questions") && cmd.SurveyHasAnswers(id)));
+            id > 0 && has("questions") && cmd.SurveyHasAnswers(id),
+            id > 0 && has("promodetail") ? cmd.PromoDetails(id) : PromoEditData.Empty));
     }
 
     // Thêm/sửa dữ liệu: gọi ShopCommands.Save() theo entity, trả JSON {ok, message} cho admin.js.
@@ -74,7 +75,7 @@ public class CrudController(ShopCommands cmd) : Controller
 // Dữ liệu dựng form Views/Crud/_Form.cshtml.
 public record FormModel(EntityDef Def, Dictionary<string, string> Values, string Mode, int Id, int Parent,
     Dictionary<string, List<Opt>> OptionLists, HashSet<string> Interests, List<(string Name, int Qty, decimal Price, decimal Amount)> ImportLines,
-    List<(string Text, string Type, bool Required, string Options)> Questions, bool QuestionsLocked)
+    List<(string Text, string Type, bool Required, string Options)> Questions, bool QuestionsLocked, PromoEditData Promo)
 {
     // Lấy giá trị hiện tại của một trường, không có thì trả chuỗi rỗng.
     public string Val(string name) => Values.TryGetValue(name, out var v) ? v : "";

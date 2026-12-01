@@ -32,6 +32,13 @@ public sealed class QuickPurchaseViewModel(ICatalogApi catalog, ICommerceApi com
     public string? ImageUrl => SelectedVariant?.Variant.ImageUrl ?? _product?.ImageUrl;
     public string PriceText => (SelectedVariant?.Variant.Price ?? _product?.MinPrice) is { } price
         ? price.ToString("N0", CultureInfo.GetCultureInfo("vi-VN")) + " ₫" : "Liên hệ";
+    public decimal SalePercent => SelectedVariant?.Variant.SalePercent ?? _product?.SalePercent ?? 0m;
+    public decimal? CurrentOriginalPrice => SelectedVariant?.Variant.OriginalPrice ?? _product?.OriginalMinPrice;
+    public decimal? CurrentSalePrice => SelectedVariant?.Variant.Price ?? _product?.MinPrice;
+    public bool HasDiscount => SalePercent > 0 && CurrentOriginalPrice is { } orig && CurrentSalePrice is { } cur && cur < orig;
+    public string OriginalPriceText => HasDiscount && CurrentOriginalPrice is { } orig
+        ? orig.ToString("N0", CultureInfo.GetCultureInfo("vi-VN")) + " ₫" : "";
+    public string SaleBadgeText => HasDiscount ? $"-{SalePercent:0.#}%" : "";
     public bool HasProduct => _product is not null;
     public bool IsLoading => _isLoading;
     public bool IsSubmitting => _isSubmitting;
@@ -203,6 +210,7 @@ public sealed class QuickPurchaseViewModel(ICatalogApi catalog, ICommerceApi com
     private void NotifyAll()
     {
         foreach (var name in new[] { nameof(ProductId), nameof(Name), nameof(ImageUrl), nameof(PriceText),
+            nameof(HasDiscount), nameof(OriginalPriceText), nameof(SaleBadgeText),
             nameof(HasProduct), nameof(IsLoading), nameof(IsSubmitting), nameof(IsBusy), nameof(IsIdle),
             nameof(CanClose), nameof(CanEdit), nameof(HasSucceeded), nameof(HasError), nameof(ErrorMessage),
             nameof(CanRetry), nameof(IsOutOfStock), nameof(Stock), nameof(MaximumQuantity), nameof(SelectionHint),

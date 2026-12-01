@@ -199,6 +199,7 @@ public sealed class AccountFeatureTests
         public int HistoryCalls;
 
         public Task<IReadOnlyList<PromotionDto>> GetPromotionsAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<PromotionDto>>([]);
+        public Task<IReadOnlyList<PromotionCampaignDto>> GetPromotionCampaignsAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<PromotionCampaignDto>>([]);
         public Task<IReadOnlyList<ContentPageSummary>> GetPagesAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<ContentPageSummary>>([]);
         public Task<ContentPageDetail> GetPageAsync(string slug, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<ProductReviewsResponse> GetReviewsAsync(int productId, int page, CancellationToken cancellationToken = default) => throw new NotSupportedException();

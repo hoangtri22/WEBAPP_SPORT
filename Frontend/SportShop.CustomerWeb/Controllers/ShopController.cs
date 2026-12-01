@@ -29,10 +29,10 @@ public class ShopController(DbStatus db, ShopStore shop) : Controller
         return View(p.Value);
     }
 
-    // Trang khuyến mãi: lấy các voucher đang hiệu lực qua ShopStore.Promos().
+    // Trang khuyến mãi: lấy toàn bộ chiến dịch khuyến mãi đang diễn ra (voucher, mức hóa đơn, sản phẩm giảm giá) qua ShopStore.ActiveCampaigns().
     public IActionResult Promotions()
     {
         if (!db.IsConnected) return View("NoDb");
-        return View(shop.Promos());
+        return View(shop.ActiveCampaigns());
     }
 }

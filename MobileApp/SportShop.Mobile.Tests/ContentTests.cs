@@ -211,6 +211,46 @@ public sealed class ContentTests
         Assert.True(vm.HasError);
         Assert.False(vm.ShowEmpty);
         Assert.Empty(vm.Promotions);
+        Assert.Empty(vm.Campaigns);
+    }
+
+    // Kiểm tra PromotionsViewModel hiển thị đủ 3 nhóm chiến dịch (voucher, mức đơn, SP giảm trực tiếp) và CartLineItem giữ giá gốc khi giảm SP.
+    [Fact]
+    public async Task PromotionsAndCartItemsExposeThreePartCampaignsAndProductDiscounts()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var prod = new ProductSummaryDto(7, "Giày chạy Sport", 1, "Giày", "đôi", "/images/g.jpg", 800000m, 800000m, true, "VND", 1000000m, 1000000m, 20m);
+        var card = new ProductCard(prod);
+        Assert.True(card.HasDiscount);
+        Assert.Equal("-20%", card.SaleBadgeText);
+        Assert.Equal("1.000.000 ₫", card.OriginalPriceText);
+
+        var line = new CartLineItem(new SportShop.Contracts.Commerce.CartItemDto(11, 7, "Giày chạy Sport", "42", "Đen", null, 800000m, 2, 5, 1600000m, true, 1000000m, 20m));
+        Assert.True(line.HasDiscount);
+        Assert.Equal("-20%", line.SaleBadgeText);
+        Assert.Equal("1.000.000 ₫", line.OriginalUnitPriceText);
+
+        var api = new FakeContent
+        {
+            Campaigns =
+            [
+                new PromotionCampaignDto(1, "Siêu hội thể thao", now.AddDays(-1), now.AddDays(5), 100000m, "vang", 2, 10,
+                    [new PromotionDto(1, "SPORT15", "Siêu hội thể thao", 15m, 100000m, "vang", 2, now.AddDays(-1), now.AddDays(5))],
+                    [new PromotionOrderTierDto(1000000m, 10m)],
+                    [prod])
+            ]
+        };
+        var vm = new PromotionsViewModel(api);
+        await vm.LoadAsync();
+        Assert.True(vm.HasCampaigns);
+        Assert.False(vm.ShowEmpty);
+        var campaign = Assert.Single(vm.Campaigns);
+        Assert.True(campaign.HasVouchers);
+        Assert.True(campaign.HasOrderTiers);
+        Assert.True(campaign.HasProducts);
+        Assert.Equal("SPORT15", campaign.Vouchers[0].Code);
+        Assert.Equal("Đơn từ 1.000.000₫", campaign.OrderTiers[0].Title);
+        Assert.Equal("-20%", campaign.Products[0].SaleBadgeText);
     }
 
     private static HttpClient Client(HttpMessageHandler handler) => new(handler) { BaseAddress = new Uri("https://shop.test/") };
@@ -241,9 +281,12 @@ public sealed class ContentTests
         public bool SendFailure { get; set; }
         public bool PageFailure { get; set; }
         public bool PromoFailure { get; set; }
+        public IReadOnlyList<PromotionCampaignDto> Campaigns { get; set; } = [];
         public FeedbackRequest? Sent { get; private set; }
         public Task<IReadOnlyList<PromotionDto>> GetPromotionsAsync(CancellationToken cancellationToken = default)
             => PromoFailure ? throw new ContentException("Mất mạng") : Task.FromResult<IReadOnlyList<PromotionDto>>([]);
+        public Task<IReadOnlyList<PromotionCampaignDto>> GetPromotionCampaignsAsync(CancellationToken cancellationToken = default)
+            => PromoFailure ? throw new ContentException("Mất mạng") : Task.FromResult(Campaigns);
         public Task<IReadOnlyList<ContentPageSummary>> GetPagesAsync(CancellationToken cancellationToken = default)
             => Task.FromResult<IReadOnlyList<ContentPageSummary>>([]);
         public Task<ContentPageDetail> GetPageAsync(string slug, CancellationToken cancellationToken = default)

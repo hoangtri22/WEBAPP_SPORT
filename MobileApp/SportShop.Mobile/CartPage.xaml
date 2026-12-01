@@ -66,8 +66,14 @@
                                                 </Grid>
                                                 <Label Grid.Row="1" Text="{Binding StockWarningText}" IsVisible="{Binding HasWarning}" FontSize="11" TextColor="{StaticResource Danger}" FontFamily="OpenSansSemibold" />
                                                 <Grid Grid.Row="2" ColumnDefinitions="*,Auto" VerticalOptions="End">
-                                                    <VerticalStackLayout Spacing="0" VerticalOptions="Center">
+                                                    <VerticalStackLayout Spacing="2" VerticalOptions="Center">
                                                         <Label Text="{Binding AmountText}" Style="{StaticResource PriceText}" FontSize="15" />
+                                                        <HorizontalStackLayout Spacing="6" IsVisible="{Binding HasDiscount}">
+                                                            <Label Text="{Binding OriginalUnitPriceText}" TextDecorations="Strikethrough" Style="{StaticResource SmallMuted}" FontSize="11" VerticalOptions="Center" />
+                                                            <Border BackgroundColor="{StaticResource Danger}" StrokeThickness="0" StrokeShape="RoundRectangle 6" Padding="5,1" VerticalOptions="Center">
+                                                                <Label Text="{Binding SaleBadgeText}" TextColor="White" FontSize="10" FontFamily="OpenSansSemibold" />
+                                                            </Border>
+                                                        </HorizontalStackLayout>
                                                         <Label Text="{Binding UnitPriceText, StringFormat='{0} / sản phẩm'}" Style="{StaticResource SmallMuted}" FontSize="11" />
                                                     </VerticalStackLayout>
                                                     <Border Grid.Column="1" Stroke="{StaticResource Line}" StrokeShape="RoundRectangle 12" Padding="0" VerticalOptions="Center">

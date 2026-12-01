@@ -14,19 +14,38 @@ public sealed class MySqlCatalogReader(MySqlConnectionFactory connections, ICata
     private const string ArchivedCategory = "[Đã xóa]";
     private const string CodMethodName = "Thanh toán khi nhận hàng (COD)";
 
-    private const string ProductProjection = """
-        SELECT sp.ma_san_pham AS Id, sp.ten_san_pham AS Name,
+    private const string PromoJoinSql = """
+        LEFT JOIN (
+            SELECT k.ma_san_pham, MAX(k.phan_tram_giam) AS SalePercent
+            FROM KM_THEO_SP k
+            JOIN CTKM ct ON ct.ma_ctkm = k.ma_ctkm
+            WHERE ct.trang_thai = 'hoat_dong' AND @now BETWEEN ct.ngay_bat_dau AND ct.ngay_ket_thuc
+            GROUP BY k.ma_san_pham
+        ) promo ON promo.ma_san_pham = sp.ma_san_pham
+        """;
+
+    private const string ProductColumnsSql = """
+        sp.ma_san_pham AS Id, sp.ten_san_pham AS Name,
                l.ma_loai AS CategoryId, l.ten_loai AS CategoryName,
                sp.don_vi_tinh AS Unit, sp.mo_ta AS Description,
                (SELECT b.hinh_anh FROM BIEN_THE_SP b
                 WHERE b.ma_san_pham = sp.ma_san_pham AND b.trang_thai = 'hien'
                   AND NULLIF(TRIM(b.hinh_anh), '') IS NOT NULL
                 ORDER BY (b.so_luong_ton > 0) DESC, b.ma_bien_the LIMIT 1) AS ImagePath,
-               MIN(bt.gia_ban) AS MinPrice, MAX(bt.gia_ban) AS MaxPrice,
+               MIN(GREATEST(0, bt.gia_ban - ROUND(bt.gia_ban * COALESCE(promo.SalePercent, 0) / 100, 0))) AS MinPrice,
+               MAX(GREATEST(0, bt.gia_ban - ROUND(bt.gia_ban * COALESCE(promo.SalePercent, 0) / 100, 0))) AS MaxPrice,
+               MIN(bt.gia_ban) AS OriginalMinPrice,
+               MAX(bt.gia_ban) AS OriginalMaxPrice,
+               MAX(COALESCE(promo.SalePercent, 0)) AS SalePercent,
                CAST(COALESCE(SUM(bt.so_luong_ton), 0) AS SIGNED) AS Stock
+        """;
+
+    private const string ProductProjection = $"""
+        SELECT {ProductColumnsSql}
         FROM SAN_PHAM sp
         JOIN LOAI_SP l ON l.ma_loai = sp.ma_loai
         LEFT JOIN BIEN_THE_SP bt ON bt.ma_san_pham = sp.ma_san_pham AND bt.trang_thai = 'hien'
+        {PromoJoinSql}
         """;
 
     private const string ProductGrouping = """
@@ -84,8 +103,8 @@ public sealed class MySqlCatalogReader(MySqlConnectionFactory connections, ICata
                             WHERE matching.ma_san_pham = sp.ma_san_pham AND matching.trang_thai = 'hien'
                               AND (@inStockOnly = FALSE OR matching.so_luong_ton > 0)
                 """;
-            if (search.MinPrice.HasValue) predicate += "\nAND matching.gia_ban >= @minPrice";
-            if (search.MaxPrice.HasValue) predicate += "\nAND matching.gia_ban <= @maxPrice";
+            if (search.MinPrice.HasValue) predicate += "\nAND GREATEST(0, matching.gia_ban - ROUND(matching.gia_ban * COALESCE(promo.SalePercent, 0) / 100, 0)) >= @minPrice";
+            if (search.MaxPrice.HasValue) predicate += "\nAND GREATEST(0, matching.gia_ban - ROUND(matching.gia_ban * COALESCE(promo.SalePercent, 0) / 100, 0)) <= @maxPrice";
             if (sizes.Length > 0) predicate += "\nAND TRIM(matching.kich_co) IN @sizes";
             if (colors.Length > 0) predicate += "\nAND TRIM(matching.mau_sac) IN @colors";
             predicate += ")";
@@ -105,7 +124,7 @@ public sealed class MySqlCatalogReader(MySqlConnectionFactory connections, ICata
             archived = ArchivedCategory, categoryId = search.CategoryId,
             pattern = ContainsPattern(search.Q), inStockOnly = search.InStockOnly,
             take = search.PageSize, offset, minPrice = search.MinPrice, maxPrice = search.MaxPrice,
-            sizes, colors, excludeProductId = search.ExcludeProductId
+            sizes, colors, excludeProductId = search.ExcludeProductId, now = clock.LocalNow
         };
 
         return ReadAsync(async () =>
@@ -113,7 +132,7 @@ public sealed class MySqlCatalogReader(MySqlConnectionFactory connections, ICata
             await using var connection = await connections.OpenAsync(cancellationToken);
             await using var transaction = await connection.BeginTransactionAsync(
                 IsolationLevel.RepeatableRead, isReadOnly: true, cancellationToken);
-            var countSql = "SELECT COUNT(*) FROM SAN_PHAM sp JOIN LOAI_SP l ON l.ma_loai = sp.ma_loai\n" + predicate;
+            var countSql = $"SELECT COUNT(*) FROM SAN_PHAM sp JOIN LOAI_SP l ON l.ma_loai = sp.ma_loai\n{PromoJoinSql}\n" + predicate;
             var count = await connection.ExecuteScalarAsync<long>(Command(countSql, parameters, cancellationToken, transaction));
             var rows = await connection.QueryAsync<ProductRow>(Command(
                 ProductProjection + "\n" + predicate + "\n" + ProductGrouping + $"\nORDER BY {order}\nLIMIT @take OFFSET @offset",
@@ -151,13 +170,13 @@ public sealed class MySqlCatalogReader(MySqlConnectionFactory connections, ICata
         return values.Select(value => value.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
-    // Chi tiết một sản phẩm kèm biến thể đang hiện trong BIEN_THE_SP. Gọi từ ProductsController.
+    // Chi tiết một sản phẩm kèm biến thể đang hiện trong BIEN_THE_SP (áp dụng KM_THEO_SP đang hiệu lực). Gọi từ ProductsController.
     public Task<CatalogProductDetail?> ProductAsync(int productId, CancellationToken cancellationToken) => ReadAsync(async () =>
     {
         await using var connection = await connections.OpenAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(
             IsolationLevel.RepeatableRead, isReadOnly: true, cancellationToken);
-        var parameters = new { productId, archived = ArchivedCategory };
+        var parameters = new { productId, archived = ArchivedCategory, now = clock.LocalNow };
         var row = await connection.QuerySingleOrDefaultAsync<ProductRow>(Command(
             ProductProjection + "\nWHERE sp.ma_san_pham = @productId AND sp.trang_thai = 'hien' AND l.ten_loai <> @archived\n" + ProductGrouping,
             parameters, cancellationToken, transaction));
@@ -173,8 +192,15 @@ public sealed class MySqlCatalogReader(MySqlConnectionFactory connections, ICata
             FROM BIEN_THE_SP WHERE ma_san_pham = @productId AND trang_thai = 'hien'
             ORDER BY gia_ban, ma_bien_the
             """, parameters, cancellationToken, transaction));
+        decimal pct = row.SalePercent;
         var result = new CatalogProductDetail(ToProduct(row), variants.Select(variant =>
-            new CatalogVariant(variant.Id, variant.Size, variant.Color, variant.Price, variant.Stock, variant.ImagePath)).ToArray());
+        {
+            decimal? orig = pct > 0 ? variant.Price : null;
+            decimal sale = pct > 0
+                ? Math.Max(0m, variant.Price - Math.Round(variant.Price * pct / 100m, 0, MidpointRounding.AwayFromZero))
+                : variant.Price;
+            return new CatalogVariant(variant.Id, variant.Size, variant.Color, sale, variant.Stock, variant.ImagePath, orig, pct);
+        }).ToArray());
         await transaction.CommitAsync(cancellationToken);
         return result;
     });
@@ -197,6 +223,76 @@ public sealed class MySqlCatalogReader(MySqlConnectionFactory connections, ICata
         return (IReadOnlyList<CatalogPromotion>)rows.Select(row => new CatalogPromotion(
             row.PromotionId, row.Code, row.Name, row.Percent, row.MaxDiscount, row.RequiredTier,
             row.PerCustomerLimit, row.StartsAt, row.EndsAt)).ToArray();
+    });
+
+    // Chiến dịch khuyến mãi hợp nhất đang hiệu lực (gồm cả 3 nhóm: voucher, mức đơn và sản phẩm giảm trực tiếp).
+    public Task<IReadOnlyList<CatalogPromotionCampaign>> PromotionCampaignsAsync(CancellationToken cancellationToken) => ReadAsync(async () =>
+    {
+        await using var connection = await connections.OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(
+            IsolationLevel.RepeatableRead, isReadOnly: true, cancellationToken);
+        var now = clock.LocalNow;
+        var campaigns = (await connection.QueryAsync<CampaignHeaderRow>(Command("""
+            SELECT ct.ma_ctkm AS Id, ct.ten_ctkm AS Name, ct.ngay_bat_dau AS StartsAt, ct.ngay_ket_thuc AS EndsAt,
+                   ct.gia_tri_giam_toi_da AS MaxDiscount, ct.hang_ap_dung AS RequiredTier,
+                   ct.gioi_han_khach_hang AS PerCustomerLimit,
+                   CASE WHEN ct.so_luong_gioi_han IS NULL THEN NULL
+                        ELSE GREATEST(ct.so_luong_gioi_han - ct.so_luot_da_dung, 0) END AS RemainingUses
+            FROM CTKM ct
+            WHERE ct.trang_thai = 'hoat_dong'
+              AND @now BETWEEN ct.ngay_bat_dau AND ct.ngay_ket_thuc
+              AND (ct.so_luong_gioi_han IS NULL OR ct.so_luot_da_dung < ct.so_luong_gioi_han)
+            ORDER BY ct.ngay_bat_dau DESC, ct.ma_ctkm
+            """, new { now }, cancellationToken, transaction))).ToArray();
+        if (campaigns.Length == 0)
+        {
+            await transaction.CommitAsync(cancellationToken);
+            return [];
+        }
+
+        int[] ids = campaigns.Select(c => c.Id).ToArray();
+        var campaignMap = campaigns.ToDictionary(c => c.Id);
+        var vouchers = (await connection.QueryAsync<VoucherRow>(Command("""
+            SELECT ma_ctkm AS PromotionId, ma_voucher AS Code, phan_tram_giam AS Percent
+            FROM KM_THEO_VOUCHER
+            WHERE ma_ctkm IN @ids
+            ORDER BY phan_tram_giam DESC, ma_voucher
+            """, new { ids }, cancellationToken, transaction)))
+            .ToLookup(v => v.PromotionId, v =>
+            {
+                var h = campaignMap[v.PromotionId];
+                return new CatalogPromotion(h.Id, v.Code, h.Name, v.Percent, h.MaxDiscount, h.RequiredTier, h.PerCustomerLimit, h.StartsAt, h.EndsAt);
+            });
+
+        var tiers = (await connection.QueryAsync<OrderTierRow>(Command("""
+            SELECT ma_ctkm AS PromotionId, muc_tien_don_hang AS MinOrderAmount, phan_tram_giam AS Percent
+            FROM KM_THEO_DH
+            WHERE ma_ctkm IN @ids
+            ORDER BY muc_tien_don_hang ASC, phan_tram_giam DESC
+            """, new { ids }, cancellationToken, transaction)))
+            .ToLookup(t => t.PromotionId, t => new CatalogPromotionOrderTier(t.MinOrderAmount, t.Percent));
+
+        var prodRows = await connection.QueryAsync<CampaignProductRow>(Command($"""
+            SELECT k.ma_ctkm AS PromotionId, {ProductColumnsSql}
+            FROM KM_THEO_SP k
+            JOIN SAN_PHAM sp ON sp.ma_san_pham = k.ma_san_pham
+            JOIN LOAI_SP l ON l.ma_loai = sp.ma_loai
+            LEFT JOIN BIEN_THE_SP bt ON bt.ma_san_pham = sp.ma_san_pham AND bt.trang_thai = 'hien'
+            {PromoJoinSql}
+            WHERE k.ma_ctkm IN @ids AND sp.trang_thai = 'hien' AND l.ten_loai <> @archived
+            GROUP BY k.ma_ctkm, sp.ma_san_pham, sp.ten_san_pham, l.ma_loai, l.ten_loai, sp.don_vi_tinh, sp.mo_ta
+            ORDER BY MAX(k.phan_tram_giam) DESC, sp.ma_san_pham
+            """, new { ids, archived = ArchivedCategory, now }, cancellationToken, transaction));
+        var prods = prodRows.ToLookup(p => p.PromotionId, p => ToProduct(p));
+
+        await transaction.CommitAsync(cancellationToken);
+        return (IReadOnlyList<CatalogPromotionCampaign>)campaigns
+            .Select(c => new CatalogPromotionCampaign(
+                c.Id, c.Name, c.StartsAt, c.EndsAt, c.MaxDiscount, c.RequiredTier,
+                c.PerCustomerLimit, c.RemainingUses,
+                vouchers[c.Id].ToArray(), tiers[c.Id].ToArray(), prods[c.Id].ToArray()))
+            .Where(c => c.Vouchers.Count + c.OrderTiers.Count + c.Products.Count > 0)
+            .ToArray();
     });
 
     // Danh sách sở thích từ SO_THICH. Gọi từ CatalogController.
@@ -245,7 +341,10 @@ public sealed class MySqlCatalogReader(MySqlConnectionFactory connections, ICata
 
     // Đổi ProductRow sang CatalogProduct.
     private static CatalogProduct ToProduct(ProductRow row) => new(row.Id, row.Name, row.CategoryId,
-        row.CategoryName, row.Unit, row.Description, row.ImagePath, row.MinPrice, row.MaxPrice, row.Stock);
+        row.CategoryName, row.Unit, row.Description, row.ImagePath, row.MinPrice, row.MaxPrice, row.Stock,
+        row.SalePercent > 0 ? row.OriginalMinPrice : null,
+        row.SalePercent > 0 ? row.OriginalMaxPrice : null,
+        row.SalePercent);
 
     // Dòng danh mục đọc bằng Dapper.
     private sealed class CategoryRow
@@ -263,7 +362,7 @@ public sealed class MySqlCatalogReader(MySqlConnectionFactory connections, ICata
     }
 
     // Dòng sản phẩm đọc bằng Dapper.
-    private sealed class ProductRow
+    private class ProductRow
     {
         public int Id { get; set; }
         public string Name { get; set; } = "";
@@ -274,7 +373,41 @@ public sealed class MySqlCatalogReader(MySqlConnectionFactory connections, ICata
         public string? ImagePath { get; set; }
         public decimal? MinPrice { get; set; }
         public decimal? MaxPrice { get; set; }
+        public decimal? OriginalMinPrice { get; set; }
+        public decimal? OriginalMaxPrice { get; set; }
+        public decimal SalePercent { get; set; }
         public long Stock { get; set; }
+    }
+
+    private sealed class CampaignProductRow : ProductRow
+    {
+        public int PromotionId { get; set; }
+    }
+
+    private sealed class CampaignHeaderRow
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = "";
+        public DateTime StartsAt { get; set; }
+        public DateTime EndsAt { get; set; }
+        public decimal? MaxDiscount { get; set; }
+        public string? RequiredTier { get; set; }
+        public int? PerCustomerLimit { get; set; }
+        public int? RemainingUses { get; set; }
+    }
+
+    private sealed class VoucherRow
+    {
+        public int PromotionId { get; set; }
+        public string Code { get; set; } = "";
+        public decimal Percent { get; set; }
+    }
+
+    private sealed class OrderTierRow
+    {
+        public int PromotionId { get; set; }
+        public decimal MinOrderAmount { get; set; }
+        public decimal Percent { get; set; }
     }
 
     // Dòng biến thể đọc bằng Dapper.

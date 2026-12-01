@@ -70,6 +70,7 @@ function closeDrawer() {
     drawer.classList.remove('open'); backdrop.classList.remove('open');
     setTimeout(function () {
         if (drawer.classList.contains('open')) return;
+        drawer.classList.remove('wide');
         drawer.hidden = true; backdrop.hidden = true; drawer.innerHTML = '';
     }, 200);
 }
@@ -81,6 +82,7 @@ function openDrawer(entity, id, parent, mode) {
         .then(function (r) { return r.text().then(function (t) { return { html: t, type: r.headers.get('Content-Type') || '' }; }); })
         .then(function (r) {
             if (r.type.indexOf('text/plain') === 0) { showToast(r.html, true); return; }
+            drawer.classList.toggle('wide', entity === 'promotion');
             drawer.innerHTML = r.html;
             drawer.hidden = false; backdrop.hidden = false;
             setTimeout(function () { drawer.classList.add('open'); backdrop.classList.add('open'); }, 20);
@@ -281,6 +283,42 @@ function initForm(form) {
             bind(body.lastElementChild);
         });
         if (!body.children.length && addBtn) addBtn.click();
+    });
+
+    form.querySelectorAll('.p-lines').forEach(function (sec) {
+        var rows = sec.querySelector('.p-rows'), tpl = sec.querySelector('.prow-tpl'),
+            addBtn = sec.querySelector('.js-add-prow'), empty = sec.querySelector('.p-empty');
+        function syncEmpty() { if (empty) empty.hidden = rows.children.length > 0; }
+        function updateHint(row) {
+            var hint = row.querySelector('.js-p-hint'), sel = row.querySelector('.js-p-sp'), pctEl = row.querySelector('.js-p-pct');
+            if (!hint || !sel || !pctEl) return;
+            var opt = sel.selectedOptions[0];
+            var base = opt ? (parseFloat(opt.dataset.info) || 0) : 0;
+            var pct = parseFloat(pctEl.value) || 0;
+            if (!sel.value || base <= 0) { hint.textContent = ''; return; }
+            if (pct > 0 && pct <= 100) {
+                var sale = Math.max(0, base - Math.round(base * pct / 100));
+                hint.textContent = money(base) + ' → ' + money(sale);
+            } else {
+                hint.textContent = 'Gốc: ' + money(base);
+            }
+        }
+        function bind(row) {
+            var rem = row.querySelector('.js-rem-prow');
+            if (rem) rem.addEventListener('click', function () { row.remove(); syncEmpty(); });
+            row.addEventListener('input', function () { updateHint(row); });
+            row.addEventListener('change', function () { updateHint(row); });
+            updateHint(row);
+        }
+        rows.querySelectorAll('.p-row').forEach(bind);
+        syncEmpty();
+        if (addBtn && tpl) addBtn.addEventListener('click', function () {
+            rows.appendChild(tpl.content.cloneNode(true));
+            bind(rows.lastElementChild);
+            syncEmpty();
+            var focusEl = rows.lastElementChild.querySelector('select,input');
+            if (focusEl) focusEl.focus();
+        });
     });
 
     var imageFile = form.querySelector('.js-image-file');

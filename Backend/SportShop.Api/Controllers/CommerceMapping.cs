@@ -12,7 +12,8 @@ internal static class CommerceMapping
     internal static CartDto Cart(IReadOnlyList<CartLine> lines, MediaUrlResolver media,
         AppliedOrderPromo? promo = null, CartUpsell? upsell = null) => new(
         lines.Select(line => new CartItemDto(line.VariantId, line.ProductId, line.Name, line.Size, line.Color,
-            media.Resolve(line.Image), line.Price, line.Qty, line.Stock, line.Amount, line.Enough)).ToArray(),
+            media.Resolve(line.Image), line.Price, line.Qty, line.Stock, line.Amount, line.Enough,
+            line.OriginalPrice, line.SalePercent)).ToArray(),
         lines.Sum(line => line.Qty),
         lines.Sum(line => line.Amount),
         OrderPromo(promo),

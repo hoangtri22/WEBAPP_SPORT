@@ -166,11 +166,19 @@
                                                             Padding="8,3" Margin="8" HorizontalOptions="Start" VerticalOptions="Start">
                                                         <Label Text="Hết hàng" TextColor="White" FontSize="10" FontFamily="OpenSansSemibold" />
                                                     </Border>
+                                                    <Border IsVisible="{Binding HasDiscount}" BackgroundColor="{StaticResource Danger}" StrokeThickness="0" StrokeShape="RoundRectangle 8"
+                                                            Padding="7,3" Margin="8" HorizontalOptions="End" VerticalOptions="Start">
+                                                        <Label Text="{Binding SaleBadgeText}" TextColor="White" FontSize="10" FontFamily="OpenSansSemibold" />
+                                                    </Border>
                                                 </Grid>
                                                 <VerticalStackLayout Padding="12,10,12,12" Spacing="4">
                                                     <Label Text="{Binding CategoryName}" Style="{StaticResource SmallMuted}" FontSize="11" MaxLines="1" />
                                                     <Label Text="{Binding Name}" FontFamily="OpenSansSemibold" FontSize="13" MaxLines="2" LineBreakMode="TailTruncation" HeightRequest="38" />
-                                                    <Label Text="{Binding PriceText}" Style="{StaticResource PriceText}" FontSize="15" />
+                                                    <HorizontalStackLayout Spacing="6">
+                                                        <Label Text="{Binding PriceText}" Style="{StaticResource PriceText}" FontSize="15" />
+                                                        <Label Text="{Binding OriginalPriceText}" IsVisible="{Binding HasDiscount}" TextDecorations="Strikethrough"
+                                                               Style="{StaticResource SmallMuted}" FontSize="11" VerticalOptions="Center" />
+                                                    </HorizontalStackLayout>
                                                 </VerticalStackLayout>
                                             </VerticalStackLayout>
                                         </Border>
@@ -188,7 +196,7 @@
                             <VerticalStackLayout Spacing="6">
                                 <Label Text="ƯU ĐÃI DÀNH CHO BẠN" Style="{StaticResource Eyebrow}" TextColor="{StaticResource Orange}" />
                                 <Label Text="Chạy xa hơn.&#10;Tiết kiệm nhiều hơn." FontFamily="OpenSansSemibold" FontSize="20" TextColor="White" />
-                                <Label Text="Xem mã giảm giá đang hiệu lực và điều kiện áp dụng." FontSize="12" TextColor="#CBD5E1" />
+                                <Label Text="Xem chương trình giảm trực tiếp sản phẩm, ưu đãi mức đơn &amp; mã voucher." FontSize="12" TextColor="#CBD5E1" />
                             </VerticalStackLayout>
                             <Border Grid.Column="1" BackgroundColor="{StaticResource Orange}" StrokeThickness="0" StrokeShape="RoundRectangle 24"
                                     WidthRequest="48" HeightRequest="48" Padding="13" VerticalOptions="Center">

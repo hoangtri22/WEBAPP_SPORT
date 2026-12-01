@@ -1,0 +1,140 @@
+@using SportShop.Admin.Controllers
+@model PromotionsIndexVm
+@{
+    ViewData["Title"] = "Khuyến mãi & Marketing";
+    int allCount = Model.Promotions.Count;
+    int activeCount = Model.Promotions.Count(p => PromotionsController.StatusKey(p) == "dang_dien_ra");
+    int upcomingCount = Model.Promotions.Count(p => PromotionsController.StatusKey(p) == "sap_dien_ra");
+    int expiredCount = Model.Promotions.Count(p => PromotionsController.StatusKey(p) == "het_han");
+    int stoppedCount = Model.Promotions.Count(p => PromotionsController.StatusKey(p) == "ngung");
+}
+
+<div class="page-head">
+    <div>
+        <div class="eyebrow">KHUYẾN MÃI &amp; MARKETING</div>
+        <h1 class="page-title">Chương trình khuyến mãi</h1>
+        <p class="page-sub">Mỗi chương trình quản lý đồng thời 3 nhóm ưu đãi: giảm trực tiếp theo sản phẩm, theo mức tiền hóa đơn và mã voucher.</p>
+    </div>
+    <div class="head-actions">
+        <button type="button" class="btn-primary" data-crud="create" data-entity="promotion">@Icons.Svg("plus", 18) Thêm chương trình</button>
+    </div>
+</div>
+
+<div class="promo-workspace">
+    <aside class="card promo-master" aria-label="Danh sách chương trình khuyến mãi">
+        <div class="promo-master-top">
+            <label class="search promo-search">
+                @Icons.Svg("search", 17)
+                <input id="promoSearch" type="search" value="@Model.InitialQuery" placeholder="Tìm tên chương trình, mã voucher, SP..." autocomplete="off" />
+            </label>
+            <div class="promo-chips" id="promoChips">
+                <button type="button" class="promo-chip@(string.IsNullOrEmpty(Model.InitialStatus) ? " on" : "")" data-status="">Tất cả <span>@allCount</span></button>
+                <button type="button" class="promo-chip@(Model.InitialStatus == "dang_dien_ra" ? " on" : "")" data-status="dang_dien_ra">Đang diễn ra <span>@activeCount</span></button>
+                <button type="button" class="promo-chip@(Model.InitialStatus == "sap_dien_ra" ? " on" : "")" data-status="sap_dien_ra">Sắp diễn ra <span>@upcomingCount</span></button>
+                <button type="button" class="promo-chip@(Model.InitialStatus == "het_han" ? " on" : "")" data-status="het_han">Hết hạn <span>@expiredCount</span></button>
+                <button type="button" class="promo-chip@(Model.InitialStatus == "ngung" ? " on" : "")" data-status="ngung">Đã ngừng <span>@stoppedCount</span></button>
+            </div>
+        </div>
+
+        <div class="promo-list" id="promoList">
+            @foreach (var p in Model.Promotions)
+            {
+                var stKey = PromotionsController.StatusKey(p);
+                bool isSel = Model.Selected?.Id == p.Id;
+                var hay = $"{p.Name} {p.Type} {p.Discount}".ToLowerInvariant();
+                <a class="promo-item@(isSel ? " active" : "")" href="@Url.Action("Index", new { id = p.Id })"
+                   data-id="@p.Id" data-status="@stKey" data-search="@hay">
+                    <div class="promo-item-top">
+                        <strong class="promo-item-name">@p.Name</strong>
+                        @Fmt.Cell(PromotionsController.StatusOf(p))
+                    </div>
+                    <div class="promo-item-meta">@p.Start.ToString("dd/MM/yyyy") – @p.End.ToString("dd/MM/yyyy") · @p.Type</div>
+                    <div class="promo-badges">
+                        <span class="p-cnt@(p.Products.Count > 0 ? " has" : "")">SP: <b>@p.Products.Count</b></span>
+                        <span class="p-cnt@(p.Tiers.Count > 0 ? " has" : "")">Mức đơn: <b>@p.Tiers.Count</b></span>
+                        <span class="p-cnt@(p.VoucherItems.Count > 0 ? " has" : "")">Voucher: <b>@p.VoucherItems.Count</b></span>
+                    </div>
+                </a>
+            }
+            @if (Model.Promotions.Count == 0)
+            {
+                <div class="promo-empty-list">Chưa có chương trình khuyến mãi nào. Bấm <b>Thêm chương trình</b> để tạo mới.</div>
+            }
+            else
+            {
+                <div class="promo-empty-list" id="promoFilterEmpty" hidden>Không có chương trình nào khớp bộ lọc.</div>
+            }
+        </div>
+    </aside>
+
+    <main class="promo-detail" id="promoDetailHost" aria-live="polite">
+        @if (Model.Detail != null)
+        {
+            <partial name="_DetailPane" model="Model.Detail" />
+        }
+        else
+        {
+            <section class="card pad promo-empty-inline">Chọn một chương trình khuyến mãi ở cột bên trái để xem chi tiết.</section>
+        }
+    </main>
+</div>
+
+<div class="promo-campaigns">
+    <partial name="_Section" model="Model.CampaignSection" view-data='new ViewDataDictionary(ViewData) { ["id"] = "campaigns" }' />
+</div>
+
+<script>
+(function () {
+    var searchInput = document.getElementById('promoSearch');
+    var chips = document.getElementById('promoChips');
+    var list = document.getElementById('promoList');
+    var emptyFilter = document.getElementById('promoFilterEmpty');
+    var detailHost = document.getElementById('promoDetailHost');
+    if (!list || !detailHost) return;
+
+    var curStatus = (chips && chips.querySelector('.promo-chip.on') ? chips.querySelector('.promo-chip.on').dataset.status : '') || '';
+
+    function applyFilter() {
+        var q = (searchInput ? searchInput.value : '').trim().toLowerCase();
+        var visible = 0;
+        list.querySelectorAll('.promo-item').forEach(function (el) {
+            var okStatus = !curStatus || el.dataset.status === curStatus;
+            var okText = !q || (el.dataset.search || '').indexOf(q) >= 0;
+            el.hidden = !(okStatus && okText);
+            if (!el.hidden) visible++;
+        });
+        if (emptyFilter) emptyFilter.hidden = visible > 0 || !list.querySelector('.promo-item');
+    }
+
+    if (searchInput) searchInput.addEventListener('input', applyFilter);
+    if (chips) chips.addEventListener('click', function (e) {
+        var chip = e.target.closest('.promo-chip');
+        if (!chip) return;
+        chips.querySelectorAll('.promo-chip').forEach(function (c) { c.classList.remove('on'); });
+        chip.classList.add('on');
+        curStatus = chip.dataset.status || '';
+        applyFilter();
+    });
+    applyFilter();
+
+    list.addEventListener('click', function (e) {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        var item = e.target.closest('.promo-item');
+        if (!item) return;
+        e.preventDefault();
+        var id = item.dataset.id;
+        list.querySelectorAll('.promo-item').forEach(function (x) { x.classList.remove('active'); });
+        item.classList.add('active');
+        fetch('/Promotions/DetailPane/' + encodeURIComponent(id), { credentials: 'same-origin' })
+            .then(function (r) { if (!r.ok) throw new Error(); return r.text(); })
+            .then(function (html) {
+                detailHost.innerHTML = html;
+                if (typeof pagePlainTables === 'function') pagePlainTables(detailHost);
+                var u = new URL(location.href);
+                u.searchParams.set('id', id);
+                history.replaceState(null, '', u.pathname + u.search);
+            })
+            .catch(function () { location.href = item.href; });
+    });
+})();
+</script>

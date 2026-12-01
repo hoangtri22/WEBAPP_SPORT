@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8" ?>
+<?xml version="1.0" encoding="utf-8" ?>
 <!-- Danh sách và tìm kiếm sản phẩm, tương ứng Views/Shop/Index.cshtml và Views/Shared/_AdvancedSearch.cshtml. -->
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
@@ -117,6 +117,10 @@
                                                 Padding="8,3" Margin="8" HorizontalOptions="Start" VerticalOptions="Start">
                                             <Label Text="Hết hàng" TextColor="White" FontSize="10" FontFamily="OpenSansSemibold" />
                                         </Border>
+                                        <Border IsVisible="{Binding HasDiscount}" BackgroundColor="{StaticResource Danger}" StrokeThickness="0" StrokeShape="RoundRectangle 8"
+                                                Padding="7,3" Margin="8" HorizontalOptions="End" VerticalOptions="Start">
+                                            <Label Text="{Binding SaleBadgeText}" TextColor="White" FontSize="10" FontFamily="OpenSansSemibold" />
+                                        </Border>
                                     </Grid>
                                     <VerticalStackLayout Padding="12,10,12,4" Spacing="4">
                                         <VerticalStackLayout.GestureRecognizers><TapGestureRecognizer Tapped="OnProductTapped" /></VerticalStackLayout.GestureRecognizers>
@@ -124,7 +128,11 @@
                                         <Label Text="{Binding Name}" FontFamily="OpenSansSemibold" FontSize="13" MaxLines="2" LineBreakMode="TailTruncation" HeightRequest="38" />
                                     </VerticalStackLayout>
                                     <Grid ColumnDefinitions="*,Auto" Padding="12,0,8,10" ColumnSpacing="6">
-                                        <Label Text="{Binding PriceText}" Style="{StaticResource PriceText}" FontSize="15" VerticalOptions="Center" MaxLines="1" />
+                                        <VerticalStackLayout Spacing="0" VerticalOptions="Center">
+                                            <Label Text="{Binding OriginalPriceText}" IsVisible="{Binding HasDiscount}" TextDecorations="Strikethrough"
+                                                   Style="{StaticResource SmallMuted}" FontSize="11" MaxLines="1" />
+                                            <Label Text="{Binding PriceText}" Style="{StaticResource PriceText}" FontSize="15" MaxLines="1" />
+                                        </VerticalStackLayout>
                                         <ImageButton Grid.Column="1" Source="ic_shopping_cart_white.png" Clicked="OnCardAddClicked" CommandParameter="{Binding .}"
                                                      IsEnabled="{Binding InStock}" BackgroundColor="{StaticResource Teal}" CornerRadius="12"
                                                      WidthRequest="40" HeightRequest="40" Padding="10" AutomationId="QuickAddProduct"

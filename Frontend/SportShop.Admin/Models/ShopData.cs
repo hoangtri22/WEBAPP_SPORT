@@ -452,35 +452,98 @@ public class ShopData
                 S(r, "nv_ten"), M(r, "tong_tien"), string.Join((char)10, items[I(r, "ma_phieu_nhap")]))).ToList();
     }
 
-    // Đọc chương trình CTKM kèm chi tiết KM_THEO_SP, KM_THEO_DH, KM_THEO_VOUCHER.
+    // Đọc chương trình CTKM kèm toàn bộ chi tiết từ cả 3 bảng: KM_THEO_SP, KM_THEO_DH, KM_THEO_VOUCHER.
     List<Promotion> LoadPromotions()
     {
         var bySp = Query("""
-            SELECT k.ma_ctkm, sp.ten_san_pham, k.phan_tram_giam FROM KM_THEO_SP k
+            SELECT k.ma_ctkm, k.ma_san_pham, sp.ten_san_pham, l.ten_loai,
+                   COALESCE(MIN(CASE WHEN bt.trang_thai = 'hien' THEN bt.gia_ban END), MIN(bt.gia_ban), 0) AS gia_goc,
+                   k.phan_tram_giam
+            FROM KM_THEO_SP k
             JOIN SAN_PHAM sp ON sp.ma_san_pham = k.ma_san_pham
-            """).ToLookup(r => I(r, "ma_ctkm"), r => $"{S(r, "ten_san_pham")} giảm {Fmt.Pct(M(r, "phan_tram_giam"))}");
+            JOIN LOAI_SP l ON l.ma_loai = sp.ma_loai
+            LEFT JOIN BIEN_THE_SP bt ON bt.ma_san_pham = sp.ma_san_pham
+            GROUP BY k.ma_ctkm, k.ma_san_pham, sp.ten_san_pham, l.ten_loai, k.phan_tram_giam
+            ORDER BY sp.ten_san_pham
+            """).ToLookup(r => I(r, "ma_ctkm"), r => new PromoProductItem(I(r, "ma_san_pham"), S(r, "ten_san_pham"), S(r, "ten_loai"), M(r, "gia_goc"), M(r, "phan_tram_giam")));
         var byDh = Query("SELECT ma_ctkm, muc_tien_don_hang, phan_tram_giam FROM KM_THEO_DH ORDER BY muc_tien_don_hang")
-            .ToLookup(r => I(r, "ma_ctkm"), r => $"Từ {Fmt.Compact(M(r, "muc_tien_don_hang"))} giảm {Fmt.Pct(M(r, "phan_tram_giam"))}");
+            .ToLookup(r => I(r, "ma_ctkm"), r => new PromoOrderTier(M(r, "muc_tien_don_hang"), M(r, "phan_tram_giam")));
         var byVc = Query("SELECT ma_ctkm, ma_voucher, phan_tram_giam FROM KM_THEO_VOUCHER ORDER BY ma_voucher")
-            .ToLookup(r => I(r, "ma_ctkm"), r => $"Mã {S(r, "ma_voucher")} giảm {Fmt.Pct(M(r, "phan_tram_giam"))}");
+            .ToLookup(r => I(r, "ma_ctkm"), r => new PromoVoucherItem(S(r, "ma_voucher"), M(r, "phan_tram_giam")));
 
         return Query("SELECT * FROM CTKM ORDER BY ngay_bat_dau DESC").Select(r =>
         {
             int id = I(r, "ma_ctkm");
-            var (type, parts) = S(r, "loai_khuyen_mai") switch
+            var spList = bySp[id].ToList();
+            var dhList = byDh[id].ToList();
+            var vcList = byVc[id].ToList();
+
+            var labels = new List<string>(3);
+            if (spList.Count > 0) labels.Add("SP");
+            if (dhList.Count > 0) labels.Add("Đơn");
+            if (vcList.Count > 0) labels.Add("Voucher");
+            string type = labels.Count switch
             {
-                "theo_san_pham" => ("Theo sản phẩm", bySp[id]),
-                "theo_don_hang" => ("Theo đơn hàng", byDh[id]),
-                "theo_voucher" => ("Theo voucher", byVc[id]),
-                var t => (t, Enumerable.Empty<string>()),
+                > 1 => $"Kết hợp ({string.Join(" + ", labels)})",
+                1 when spList.Count > 0 => "Theo sản phẩm",
+                1 when dhList.Count > 0 => "Theo đơn hàng",
+                1 => "Theo voucher",
+                _ => S(r, "loai_khuyen_mai") switch
+                {
+                    "theo_san_pham" => "Theo sản phẩm",
+                    "theo_don_hang" => "Theo đơn hàng",
+                    "theo_voucher" => "Theo voucher",
+                    var t => t,
+                }
             };
-            var desc = string.Join(", ", parts);
+
+            var groups = new List<string>();
+            if (spList.Count > 0)
+            {
+                var head = string.Join(", ", spList.Take(2).Select(x => $"{x.ProductName} -{Fmt.Pct(x.DiscountPercent)}"));
+                if (spList.Count > 2) head += $", +{spList.Count - 2} SP";
+                groups.Add(head);
+            }
+            if (dhList.Count > 0)
+                groups.Add(string.Join(", ", dhList.Select(x => $"Từ {Fmt.Compact(x.Threshold)} -{Fmt.Pct(x.DiscountPercent)}")));
+            if (vcList.Count > 0)
+                groups.Add(string.Join(", ", vcList.Select(x => $"Mã {x.Code} -{Fmt.Pct(x.DiscountPercent)}")));
+
+            var desc = string.Join(" · ", groups);
             if (NM(r, "gia_tri_giam_toi_da") is decimal max) desc += $" (tối đa {Fmt.Money(max)})";
-            if (NS(r, "hang_ap_dung") is string tier) desc += $", hạng {tier}";
+            if (NS(r, "hang_ap_dung") is string tier) desc += $", {MemberTier.RequirementLabel(tier)}";
+
             return new Promotion(id, S(r, "ten_ctkm"), type, T(r, "ngay_bat_dau"), T(r, "ngay_ket_thuc"),
-                desc.Length == 0 ? "-" : desc, S(r, "trang_thai"), I(r, "so_luot_da_dung"));
+                desc.Length == 0 ? "-" : desc, S(r, "trang_thai"), I(r, "so_luot_da_dung"),
+                NM(r, "gia_tri_giam_toi_da"), NS(r, "hang_ap_dung"), NI(r, "so_luong_gioi_han"), NI(r, "gioi_han_khach_hang"),
+                spList, dhList, vcList);
         }).ToList();
     }
+
+    // Các đơn hàng đã áp dụng một CTKM cụ thể (tầng 2 qua DON_HANG.ma_ctkm hoặc tầng 1/2 qua LUOT_SU_DUNG_KHUYEN_MAI).
+    public List<PromoAppliedOrder> PromoAppliedOrders(int ctkmId) =>
+        Query("""
+            SELECT d.ma_don_hang,
+                   COALESCE(hd.so_hoa_don, CONCAT('DH', LPAD(d.ma_don_hang, 5, '0'))) AS ma_don,
+                   d.ma_khach_hang,
+                   CONCAT(kh.ho_lot, ' ', kh.ten) AS ten_kh,
+                   d.ngay_dat,
+                   d.tong_thanh_toan,
+                   COALESCE(l.so_tien_giam, d.tong_tien_giam_gia, 0) AS so_tien_giam,
+                   d.trang_thai_don_hang,
+                   d.ma_ctkm AS order_ctkm
+            FROM DON_HANG d
+            JOIN KHACH_HANG kh ON kh.ma_khach_hang = d.ma_khach_hang
+            LEFT JOIN HOA_DON hd ON hd.ma_don_hang = d.ma_don_hang
+            LEFT JOIN LUOT_SU_DUNG_KHUYEN_MAI l ON l.ma_don_hang = d.ma_don_hang AND l.ma_ctkm = @ctkmId
+            WHERE d.ma_ctkm = @ctkmId OR l.ma_ctkm = @ctkmId
+            ORDER BY d.ngay_dat DESC
+            """, new { ctkmId })
+        .Select(r => new PromoAppliedOrder(
+            I(r, "ma_don_hang"), S(r, "ma_don"), I(r, "ma_khach_hang"), S(r, "ten_kh"),
+            T(r, "ngay_dat"), M(r, "tong_thanh_toan"), M(r, "so_tien_giam"),
+            S(r, "trang_thai_don_hang"), NI(r, "order_ctkm") == ctkmId))
+        .ToList();
 
     // Đọc chiến dịch từ CHIEN_DICH_THONG_BAO kèm nhóm khách.
     List<Campaign> LoadCampaigns() =>

@@ -11,6 +11,7 @@ public interface ICatalogReader
     Task<ProductFilterOptionsDto> FilterOptionsAsync(bool inStockOnly, CancellationToken cancellationToken);
     Task<CatalogProductDetail?> ProductAsync(int productId, CancellationToken cancellationToken);
     Task<IReadOnlyList<CatalogPromotion>> PromotionsAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyList<CatalogPromotionCampaign>> PromotionCampaignsAsync(CancellationToken cancellationToken);
     Task<IReadOnlyList<InterestDto>> InterestsAsync(CancellationToken cancellationToken);
     Task<IReadOnlyList<PaymentMethodDto>> PaymentMethodsAsync(CancellationToken cancellationToken);
 }
@@ -25,11 +26,13 @@ public sealed record ProductSearch(
 // Model đọc nội bộ giữ đường dẫn ảnh trong CSDL; tầng HTTP đổi thành URL công khai.
 public sealed record CatalogProduct(
     int Id, string Name, int CategoryId, string CategoryName, string Unit,
-    string? Description, string? ImagePath, decimal? MinPrice, decimal? MaxPrice, long Stock);
+    string? Description, string? ImagePath, decimal? MinPrice, decimal? MaxPrice, long Stock,
+    decimal? OriginalMinPrice = null, decimal? OriginalMaxPrice = null, decimal SalePercent = 0m);
 
 // Một biến thể trong chi tiết sản phẩm.
 public sealed record CatalogVariant(
-    int Id, string? Size, string? Color, decimal Price, int Stock, string? ImagePath);
+    int Id, string? Size, string? Color, decimal Price, int Stock, string? ImagePath,
+    decimal? OriginalPrice = null, decimal SalePercent = 0m);
 
 // Chi tiết sản phẩm kèm các biến thể.
 public sealed record CatalogProductDetail(CatalogProduct Product, IReadOnlyList<CatalogVariant> Variants);
@@ -38,3 +41,14 @@ public sealed record CatalogProductDetail(CatalogProduct Product, IReadOnlyList<
 public sealed record CatalogPromotion(
     int PromotionId, string Code, string Name, decimal Percent, decimal? MaxDiscount,
     string? RequiredTier, int? PerCustomerLimit, DateTime StartsAt, DateTime EndsAt);
+
+// Mức giảm theo giá trị đơn hàng trong CTKM.
+public sealed record CatalogPromotionOrderTier(decimal MinOrderAmount, decimal Percent);
+
+// Chiến dịch khuyến mãi hợp nhất gồm 3 nhóm ưu đãi.
+public sealed record CatalogPromotionCampaign(
+    int Id, string Name, DateTime StartsAt, DateTime EndsAt, decimal? MaxDiscount,
+    string? RequiredTier, int? PerCustomerLimit, int? RemainingUses,
+    IReadOnlyList<CatalogPromotion> Vouchers,
+    IReadOnlyList<CatalogPromotionOrderTier> OrderTiers,
+    IReadOnlyList<CatalogProduct> Products);

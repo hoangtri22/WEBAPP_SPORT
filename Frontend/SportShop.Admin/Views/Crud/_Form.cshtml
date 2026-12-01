@@ -163,25 +163,93 @@
                             break;
 
                         case "promodetail":
+                            var spOpts = Model.Options("lookup:sanpham");
                             <label>@f.Label <span class="req">*</span></label>
-                            <div class="form-grid inner">
-                                <div class="fld" data-showwhen="loai_khuyen_mai=theo_san_pham">
-                                    <label>Sản phẩm được giảm</label>
-                                    <select name="d_san_pham">
-                                        @foreach (var o in Model.Options("lookup:sanpham")) { <option value="@o.Value" selected="@(Model.Val("d_san_pham") == o.Value)">@o.Label</option> }
-                                    </select>
+                            <div class="p-groups">
+                                <div class="p-sec p-lines" data-kind="sp">
+                                    <div class="p-sec-head">
+                                        <strong>1. Khuyến mãi theo sản phẩm</strong>
+                                        <button type="button" class="btn-outline js-add-prow">@Icons.Svg("plus", 14) Thêm sản phẩm</button>
+                                    </div>
+                                    <div class="p-rows">
+                                        @foreach (var item in Model.Promo.Products)
+                                        {
+                                            <div class="p-row">
+                                                <select name="km_sp_id" class="js-p-sp">
+                                                    <option value="">-- Chọn sản phẩm --</option>
+                                                    @foreach (var o in spOpts)
+                                                    {
+                                                        <option value="@o.Value" data-info="@o.Data" selected="@(item.ProductId.ToString() == o.Value)">@o.Label</option>
+                                                    }
+                                                </select>
+                                                <input type="number" name="km_sp_pct" class="js-p-pct" min="0.5" max="100" step="0.5" placeholder="% giảm" value="@item.Percent.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" />
+                                                <span class="p-row-hint js-p-hint"></span>
+                                                <button type="button" class="act js-rem-prow" title="Xóa">@Icons.Svg("trash", 15)</button>
+                                            </div>
+                                        }
+                                    </div>
+                                    <p class="hint p-empty"@(Model.Promo.Products.Count > 0 ? " hidden" : "")>Chưa có sản phẩm giảm trực tiếp — bấm "Thêm sản phẩm" để cấu hình.</p>
+                                    <template class="prow-tpl">
+                                        <div class="p-row">
+                                            <select name="km_sp_id" class="js-p-sp">
+                                                <option value="">-- Chọn sản phẩm --</option>
+                                                @foreach (var o in spOpts) { <option value="@o.Value" data-info="@o.Data">@o.Label</option> }
+                                            </select>
+                                            <input type="number" name="km_sp_pct" class="js-p-pct" min="0.5" max="100" step="0.5" placeholder="% giảm" />
+                                            <span class="p-row-hint js-p-hint"></span>
+                                            <button type="button" class="act js-rem-prow" title="Xóa">@Icons.Svg("trash", 15)</button>
+                                        </div>
+                                    </template>
                                 </div>
-                                <div class="fld" data-showwhen="loai_khuyen_mai=theo_don_hang">
-                                    <label>Đơn hàng từ (đ)</label>
-                                    <input type="number" name="d_muc_tien" min="0" value="@Model.Val("d_muc_tien")" />
+
+                                <div class="p-sec p-lines" data-kind="dh">
+                                    <div class="p-sec-head">
+                                        <strong>2. Khuyến mãi theo mức tiền hóa đơn</strong>
+                                        <button type="button" class="btn-outline js-add-prow">@Icons.Svg("plus", 14) Thêm mức hóa đơn</button>
+                                    </div>
+                                    <div class="p-rows">
+                                        @foreach (var tier in Model.Promo.Tiers)
+                                        {
+                                            <div class="p-row p-row-tier">
+                                                <input type="number" name="km_dh_muc" min="1000" step="1000" placeholder="Đơn từ (đ)" value="@tier.Threshold.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" />
+                                                <input type="number" name="km_dh_pct" min="0.5" max="100" step="0.5" placeholder="% giảm" value="@tier.Percent.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" />
+                                                <button type="button" class="act js-rem-prow" title="Xóa">@Icons.Svg("trash", 15)</button>
+                                            </div>
+                                        }
+                                    </div>
+                                    <p class="hint p-empty"@(Model.Promo.Tiers.Count > 0 ? " hidden" : "")>Chưa có mức tiền hóa đơn — bấm "Thêm mức hóa đơn" để cấu hình.</p>
+                                    <template class="prow-tpl">
+                                        <div class="p-row p-row-tier">
+                                            <input type="number" name="km_dh_muc" min="1000" step="1000" placeholder="Đơn từ (đ)" />
+                                            <input type="number" name="km_dh_pct" min="0.5" max="100" step="0.5" placeholder="% giảm" />
+                                            <button type="button" class="act js-rem-prow" title="Xóa">@Icons.Svg("trash", 15)</button>
+                                        </div>
+                                    </template>
                                 </div>
-                                <div class="fld" data-showwhen="loai_khuyen_mai=theo_voucher">
-                                    <label>Mã voucher</label>
-                                    <input type="text" name="d_voucher" value="@Model.Val("d_voucher")" placeholder="ví dụ: SPORT10" />
-                                </div>
-                                <div class="fld">
-                                    <label>Giảm (%)</label>
-                                    <input type="number" name="d_phan_tram" min="1" max="100" step="0.5" value="@Model.Val("d_phan_tram")" />
+
+                                <div class="p-sec p-lines" data-kind="vc">
+                                    <div class="p-sec-head">
+                                        <strong>3. Khuyến mãi theo voucher</strong>
+                                        <button type="button" class="btn-outline js-add-prow">@Icons.Svg("plus", 14) Thêm voucher</button>
+                                    </div>
+                                    <div class="p-rows">
+                                        @foreach (var vc in Model.Promo.Vouchers)
+                                        {
+                                            <div class="p-row p-row-voucher">
+                                                <input type="text" name="km_vc_ma" class="p-code" placeholder="Mã voucher (VD: SPORT10)" value="@vc.Code" />
+                                                <input type="number" name="km_vc_pct" min="0.5" max="100" step="0.5" placeholder="% giảm" value="@vc.Percent.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" />
+                                                <button type="button" class="act js-rem-prow" title="Xóa">@Icons.Svg("trash", 15)</button>
+                                            </div>
+                                        }
+                                    </div>
+                                    <p class="hint p-empty"@(Model.Promo.Vouchers.Count > 0 ? " hidden" : "")>Chưa có mã voucher — bấm "Thêm voucher" để cấu hình.</p>
+                                    <template class="prow-tpl">
+                                        <div class="p-row p-row-voucher">
+                                            <input type="text" name="km_vc_ma" class="p-code" placeholder="Mã voucher (VD: SPORT10)" />
+                                            <input type="number" name="km_vc_pct" min="0.5" max="100" step="0.5" placeholder="% giảm" />
+                                            <button type="button" class="act js-rem-prow" title="Xóa">@Icons.Svg("trash", 15)</button>
+                                        </div>
+                                    </template>
                                 </div>
                             </div>
                             break;

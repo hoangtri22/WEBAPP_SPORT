@@ -23,6 +23,9 @@ public sealed class CartLineItem(CartItemDto dto)
     public bool HasImage => !string.IsNullOrWhiteSpace(dto.ImageUrl);
     public decimal UnitPrice => dto.UnitPrice;
     public string UnitPriceText => dto.UnitPrice.ToString("N0", Vi) + " ₫";
+    public bool HasDiscount => dto.SalePercent > 0 && dto.OriginalUnitPrice is { } orig && dto.UnitPrice < orig;
+    public string OriginalUnitPriceText => HasDiscount && dto.OriginalUnitPrice is { } orig ? orig.ToString("N0", Vi) + " ₫" : "";
+    public string SaleBadgeText => HasDiscount ? $"-{dto.SalePercent:0.#}%" : "";
     public int Quantity => dto.Quantity;
     public int Stock => dto.Stock;
     public decimal Amount => dto.Amount;
@@ -81,7 +84,7 @@ public sealed class VoucherOptionItem
             Code = dto.Code;
             Title = dto.Name;
             var maxPart = dto.MaximumDiscount is decimal m ? $", tối đa {m.ToString("N0", Vi)} ₫" : "";
-            var tierPart = string.IsNullOrWhiteSpace(dto.MembershipTier) ? "" : $" · Hạng {dto.MembershipTier}";
+            var tierPart = string.IsNullOrWhiteSpace(dto.MembershipTier) ? "" : " · " + (dto.MembershipTier switch { "bac" => "Từ hạng Bạc trở lên", "vang" => "Chỉ hạng Vàng", "thuong" => "Chỉ hạng Thường", _ => $"Hạng {dto.MembershipTier}" });
             Subtitle = $"Giảm {dto.Percent:0.##}%{maxPart}{tierPart} · HSD {dto.ExpiresAt.LocalDateTime:dd/MM/yyyy}";
             DiscountText = "-" + dto.Discount.ToString("N0", Vi) + " ₫";
         }

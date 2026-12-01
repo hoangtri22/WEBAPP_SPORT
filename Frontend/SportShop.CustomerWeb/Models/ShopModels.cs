@@ -5,24 +5,37 @@ namespace SportShop.CustomerWeb.Models;
 public record ShopCategory(int Id, string Name, int Count);
 
 // Sản phẩm hiển thị ở cửa hàng.
-public record ShopProduct(int Id, string Name, string Category, string Unit, string? Description, string? Image, decimal? MinPrice, decimal? MaxPrice, int Stock)
+public record ShopProduct(int Id, string Name, string Category, string Unit, string? Description, string? Image, decimal? MinPrice, decimal? MaxPrice, int Stock,
+    decimal? OriginalMinPrice = null, decimal? OriginalMaxPrice = null, decimal SalePercent = 0)
 {
     public string PriceText => MinPrice == null ? "Liên hệ"
         : MinPrice == MaxPrice ? Fmt.Money(MinPrice.Value) : "Từ " + Fmt.Money(MinPrice.Value);
+    public bool HasSale => SalePercent > 0 && OriginalMinPrice is decimal orig && MinPrice is decimal sale && orig > sale;
+    public string OriginalPriceText => OriginalMinPrice == null ? ""
+        : OriginalMinPrice == OriginalMaxPrice ? Fmt.Money(OriginalMinPrice.Value) : "Từ " + Fmt.Money(OriginalMinPrice.Value);
+    public string SaleBadgeText => HasSale ? $"-{SalePercent:0.#}%" : "";
 }
 
 // Biến thể sản phẩm hiển thị ở cửa hàng.
-public record ShopVariant(int Id, string? Size, string? Color, decimal Price, int Stock, string? Image = null)
+public record ShopVariant(int Id, string? Size, string? Color, decimal Price, int Stock, string? Image = null,
+    decimal? OriginalPrice = null, decimal SalePercent = 0)
 {
     public string Label => string.Join(" / ", new[] { Size, Color }.Where(s => !string.IsNullOrWhiteSpace(s)));
+    public decimal OriginalUnitPrice => OriginalPrice ?? Price;
+    public bool HasSale => SalePercent > 0 && OriginalUnitPrice > Price;
+    public string OriginalPriceText => HasSale ? Fmt.Money(OriginalUnitPrice) : "";
 }
 
 // Một dòng giỏ hàng đã đọc giá và tồn kho.
-public record CartLine(int VariantId, int ProductId, string Name, string? Size, string? Color, string? Image, decimal Price, int Qty, int Stock)
+public record CartLine(int VariantId, int ProductId, string Name, string? Size, string? Color, string? Image, decimal Price, int Qty, int Stock,
+    decimal? OriginalPrice = null, decimal SalePercent = 0)
 {
     public decimal Amount => Price * Qty;
     public string Label => string.Join(" / ", new[] { Size, Color }.Where(s => !string.IsNullOrWhiteSpace(s)));
     public bool Enough => Qty <= Stock;
+    public decimal OriginalUnitPrice => OriginalPrice ?? Price;
+    public bool HasSale => SalePercent > 0 && OriginalUnitPrice > Price;
+    public string OriginalPriceText => HasSale ? Fmt.Money(OriginalUnitPrice) : "";
 }
 
 // Một dòng sản phẩm trong đơn của khách.
@@ -68,6 +81,14 @@ public class MyOrder
 public record PromoInfo(string Code, string Name, decimal Percent, decimal? MaxDiscount, string? Tier, DateTime End);
 // Voucher khách dùng được kèm số tiền giảm.
 public record UsablePromo(PromoInfo Promo, decimal Discount);
+
+// Một mã voucher trong chiến dịch khuyến mãi tổng hợp.
+public record CampaignVoucherView(string Code, decimal Percent);
+// Một mức giảm theo giá trị hóa đơn trong chiến dịch khuyến mãi tổng hợp.
+public record CampaignTierView(decimal Threshold, decimal Percent);
+// Một chương trình khuyến mãi tổng hợp đang diễn ra (gồm đủ 3 phần: voucher, mức hóa đơn, sản phẩm giảm giá).
+public record CampaignView(int Id, string Name, DateTime Start, DateTime End, decimal? MaxDiscount, string? Tier, int? PerCustomerLimit,
+    List<CampaignVoucherView> Vouchers, List<CampaignTierView> Tiers, List<ShopProduct> Products);
 
 // Mức giảm theo đơn của một chương trình khuyến mãi.
 public record OrderPromo(int CtkmId, string Name, decimal Threshold, decimal Percent, decimal? MaxDiscount);

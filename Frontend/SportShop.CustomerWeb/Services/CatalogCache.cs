@@ -11,14 +11,34 @@ public record CatalogVariant(int Id, string? Size, string? Color, decimal Price,
 // Sản phẩm trong bộ nhớ đệm catalog.
 public record CatalogProduct(int Id, int CategoryId, string Name, string Category, string Unit, string? Description, List<CatalogVariant> Variants);
 
-// Toàn bộ danh mục và sản phẩm trong bộ nhớ đệm.
-public record CatalogSnapshot(List<(int Id, string Name)> Categories, List<CatalogProduct> Products);
+// Khuyến mãi theo sản phẩm đang hoạt động (KM_THEO_SP + CTKM) trong bộ nhớ đệm catalog.
+public record CatalogProductPromo(int ProductId, int CtkmId, string CampaignName, decimal Percent, DateTime Start, DateTime End);
 
-// Bộ nhớ đệm danh mục (singleton, dùng chung web khách và API): giữ LOAI_SP, SAN_PHAM, BIEN_THE_SP 10 phút; đặt, hủy đơn gọi Clear(); Web Admin ghi file StampFile sau khi lưu để nạp lại ngay.
+// Toàn bộ danh mục, sản phẩm và khuyến mãi theo sản phẩm trong bộ nhớ đệm.
+public record CatalogSnapshot(List<(int Id, string Name)> Categories, List<CatalogProduct> Products, List<CatalogProductPromo>? ProductPromos = null)
+{
+    // Lấy chương trình giảm giá theo sản phẩm đang hiệu lực có phần trăm giảm cao nhất tại thời điểm at.
+    public CatalogProductPromo? ActivePromo(int productId, DateTime? at = null)
+    {
+        if (ProductPromos == null || ProductPromos.Count == 0) return null;
+        var now = at ?? DateTime.Now;
+        return ProductPromos
+            .Where(x => x.ProductId == productId && x.Start <= now && x.End >= now)
+            .OrderByDescending(x => x.Percent)
+            .ThenBy(x => x.CtkmId)
+            .FirstOrDefault();
+    }
+}
+
+// Bộ nhớ đệm danh mục (singleton, dùng chung web khách và API): giữ LOAI_SP, SAN_PHAM, BIEN_THE_SP, KM_THEO_SP 10 phút; đặt, hủy đơn gọi Clear(); Web Admin ghi file StampFile sau khi lưu để nạp lại ngay.
 public class CatalogCache(IConfiguration config, IWebHostEnvironment? env = null)
 {
     // Tên file dấu trong thư mục Uploads; trang quản trị ghi lại file này (ShopCommands.TouchCatalogStamp) mỗi khi dữ liệu thay đổi.
     public const string StampFile = ".catalog-stamp";
+
+    // Tính giá sau khi áp dụng phần trăm giảm của KM_THEO_SP (làm tròn đồng).
+    public static decimal SalePrice(decimal originalPrice, decimal percent) =>
+        percent > 0 ? Math.Max(0m, originalPrice - Math.Round(originalPrice * percent / 100m, 0, MidpointRounding.AwayFromZero)) : originalPrice;
 
     static readonly TimeSpan MaxAge = TimeSpan.FromMinutes(10);
     readonly string _cs = config.GetConnectionString("Default") ?? "";
@@ -65,7 +85,14 @@ public class CatalogCache(IConfiguration config, IWebHostEnvironment? env = null
             WHERE sp.trang_thai = 'hien' ORDER BY sp.ma_san_pham
             """).Cast<IDictionary<string, object?>>()
             .Select(r => new CatalogProduct(I(r, "ma_san_pham"), I(r, "ma_loai"), S(r, "ten_san_pham"), S(r, "ten_loai"), S(r, "don_vi_tinh"), NS(r, "mo_ta"), variants[I(r, "ma_san_pham")].ToList())).ToList();
-        return new CatalogSnapshot(categories, products);
+        var productPromos = c.Query("""
+            SELECT k.ma_san_pham, k.ma_ctkm, ct.ten_ctkm, k.phan_tram_giam, ct.ngay_bat_dau, ct.ngay_ket_thuc
+            FROM KM_THEO_SP k JOIN CTKM ct ON ct.ma_ctkm = k.ma_ctkm
+            WHERE ct.trang_thai = 'hoat_dong'
+            ORDER BY k.phan_tram_giam DESC, k.ma_ctkm
+            """).Cast<IDictionary<string, object?>>()
+            .Select(r => new CatalogProductPromo(I(r, "ma_san_pham"), I(r, "ma_ctkm"), S(r, "ten_ctkm"), D(r, "phan_tram_giam"), T(r, "ngay_bat_dau"), T(r, "ngay_ket_thuc"))).ToList();
+        return new CatalogSnapshot(categories, products, productPromos);
     }
 
     // Kiểm tra giá trị CSDL là null.
@@ -78,4 +105,6 @@ public class CatalogCache(IConfiguration config, IWebHostEnvironment? env = null
     static string S(IDictionary<string, object?> r, string k) => IsNull(r[k]) ? "" : Convert.ToString(r[k], CultureInfo.InvariantCulture)!;
     // Đọc cột dạng chuỗi, cho phép null.
     static string? NS(IDictionary<string, object?> r, string k) => IsNull(r[k]) ? null : Convert.ToString(r[k], CultureInfo.InvariantCulture);
+    // Đọc cột dạng ngày giờ.
+    static DateTime T(IDictionary<string, object?> r, string k) => Convert.ToDateTime(r[k], CultureInfo.InvariantCulture);
 }

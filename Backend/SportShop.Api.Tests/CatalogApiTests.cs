@@ -338,6 +338,7 @@ public sealed class CatalogApiTests
     [InlineData("/api/v1/products")]
     [InlineData("/api/v1/products/7")]
     [InlineData("/api/v1/categories")]
+    [InlineData("/api/v1/promotions/campaigns")]
     [InlineData("/api/v1/cart")]
     public async Task ReadOnlyCatalog_DoesNotExposePublicWriteEndpoints(string route)
     {
@@ -345,6 +346,27 @@ public sealed class CatalogApiTests
         using var client = factory.Client();
         using var response = await client.PostAsync(route, new StringContent("{}", Encoding.UTF8, "application/json"));
         Assert.Contains(response.StatusCode, new[] { HttpStatusCode.NotFound, HttpStatusCode.MethodNotAllowed });
+    }
+
+    // Kiểm tra endpoint chiến dịch khuyến mãi trả đủ 3 nhóm (voucher, mức đơn, SP giảm trực tiếp) và URL ảnh đầy đủ.
+    [Fact]
+    public async Task PromotionCampaigns_ReturnsThreePartStructureAndResolvesMedia()
+    {
+        using var factory = new CatalogApiFactory();
+        using var client = factory.Client();
+        using var response = await client.GetAsync("/api/v1/promotions/campaigns");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var payload = await ReadJson(response);
+        AssertNoPrivateFields(payload);
+        var first = Assert.Single(payload.EnumerateArray());
+        Assert.Equal(3, first.GetProperty("id").GetInt32());
+        Assert.Equal("Ưu đãi thể thao", first.GetProperty("name").GetString());
+        Assert.Single(first.GetProperty("vouchers").EnumerateArray());
+        var tier = Assert.Single(first.GetProperty("orderTiers").EnumerateArray());
+        Assert.Equal(1000000m, tier.GetProperty("minOrderAmount").GetDecimal());
+        var product = Assert.Single(first.GetProperty("products").EnumerateArray());
+        Assert.Equal("VND", product.GetProperty("currency").GetString());
+        Assert.Equal("http://localhost:5080/images/giay-pegasus.jpg", product.GetProperty("imageUrl").GetString());
     }
 
     // Đọc JSON từ phản hồi.

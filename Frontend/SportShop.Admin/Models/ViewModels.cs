@@ -37,8 +37,11 @@ public record SupplierDetailVm(Supplier Supplier, List<ImportSlip> Slips);
 // Dữ liệu trang chi tiết phiếu nhập.
 public record ImportDetailVm(ImportSlip Slip, List<(string Name, int Qty, decimal Price, decimal Amount)> Lines, Supplier? Supplier);
 
-// Dữ liệu trang chi tiết khuyến mãi.
-public record PromotionDetailVm(Promotion Promotion, List<Order> Orders, List<Campaign> Campaigns, Dictionary<int, string> CustomerNames);
+// Dữ liệu trang danh sách & chi tiết khuyến mãi (bố cục trái-phải + bảng chiến dịch thông báo).
+public record PromotionsIndexVm(List<Promotion> Promotions, Promotion? Selected, PromotionDetailVm? Detail, TableSection CampaignSection, string InitialStatus, string InitialQuery);
+
+// Dữ liệu trang chi tiết khuyến mãi (thông tin chung, 3 bảng chi tiết ưu đãi, đơn hàng áp dụng và chiến dịch gắn kèm).
+public record PromotionDetailVm(Promotion Promotion, List<PromoAppliedOrder> AppliedOrders, List<Campaign> Campaigns);
 
 // Dữ liệu trang chi tiết chiến dịch.
 public record CampaignDetailVm(Campaign Campaign, string Content, Promotion? Promotion, CustomerGroup? Group);

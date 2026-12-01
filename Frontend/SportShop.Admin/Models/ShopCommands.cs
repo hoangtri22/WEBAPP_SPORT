@@ -18,6 +18,15 @@ public record Ctx(int EmployeeId, string Username, string Role)
 // Một lựa chọn của ô select; Data chứa thông tin phụ cho admin.js.
 public record Opt(string Value, string Label, string? Data = null);
 
+// Chi tiết 3 nhóm ưu đãi của một CTKM khi mở form chỉnh sửa.
+public record PromoEditData(
+    List<(int ProductId, decimal Percent)> Products,
+    List<(decimal Threshold, decimal Percent)> Tiers,
+    List<(string Code, decimal Percent)> Vouchers)
+{
+    public static readonly PromoEditData Empty = new([], [], []);
+}
+
 // Lỗi nghiệp vụ, thông báo được hiện nguyên cho người dùng.
 public class UserError(string message) : Exception(message);
 
@@ -84,7 +93,13 @@ public class ShopCommands
             "vaitro" => Q("SELECT ma_vai_tro v, ten_vai_tro l FROM VAI_TRO ORDER BY ma_vai_tro", "v", "l"),
             "vaitro_nv" => Q("SELECT ma_vai_tro v, ten_vai_tro l FROM VAI_TRO WHERE ten_vai_tro <> 'Khách hàng' ORDER BY ma_vai_tro", "v", "l"),
             "loai" => Q($"SELECT ma_loai v, ten_loai l FROM LOAI_SP WHERE ten_loai <> '{Catalog.ArchivedCategory}' ORDER BY ten_loai", "v", "l"),
-            "sanpham" => Q($"SELECT sp.ma_san_pham v, sp.ten_san_pham l FROM SAN_PHAM sp JOIN LOAI_SP lo ON lo.ma_loai = sp.ma_loai WHERE lo.ten_loai <> '{Catalog.ArchivedCategory}' ORDER BY sp.ten_san_pham", "v", "l"),
+            "sanpham" => Q($"""
+                SELECT sp.ma_san_pham v, sp.ten_san_pham l,
+                       CAST(COALESCE((SELECT MIN(CASE WHEN b.trang_thai='hien' THEN b.gia_ban END) FROM BIEN_THE_SP b WHERE b.ma_san_pham=sp.ma_san_pham),
+                                     (SELECT MIN(b.gia_ban) FROM BIEN_THE_SP b WHERE b.ma_san_pham=sp.ma_san_pham), 0) AS CHAR) d
+                FROM SAN_PHAM sp JOIN LOAI_SP lo ON lo.ma_loai = sp.ma_loai
+                WHERE lo.ten_loai <> '{Catalog.ArchivedCategory}' ORDER BY sp.ten_san_pham
+                """, "v", "l", "d"),
             "ncc" => Q("SELECT ma_ncc v, ten_ncc l FROM NHA_CUNG_CAP WHERE trang_thai = 'hop_tac' ORDER BY ten_ncc", "v", "l"),
             "sothich" => Q("SELECT ma_so_thich v, ten_so_thich l FROM SO_THICH ORDER BY ten_so_thich", "v", "l", blank: true),
             "ctkm" => Q("SELECT ma_ctkm v, ten_ctkm l FROM CTKM ORDER BY ngay_bat_dau DESC", "v", "l", blank: true),
@@ -102,7 +117,13 @@ public class ShopCommands
             "bienthe" => Q($"""
                 SELECT bt.ma_bien_the v,
                        CONCAT(sp.ten_san_pham, IF(CONCAT_WS('', bt.kich_co, bt.mau_sac) = '', '', CONCAT(' (', CONCAT_WS(' / ', bt.kich_co, bt.mau_sac), ')'))) l,
-                       CONCAT(bt.gia_ban, '|', bt.so_luong_ton, '|', bt.gia_von) d
+                       CONCAT(
+                           GREATEST(0, bt.gia_ban - ROUND(bt.gia_ban * COALESCE((
+                               SELECT MAX(k.phan_tram_giam) FROM KM_THEO_SP k JOIN CTKM ct ON ct.ma_ctkm = k.ma_ctkm
+                               WHERE k.ma_san_pham = sp.ma_san_pham AND ct.trang_thai = 'hoat_dong'
+                                 AND NOW() BETWEEN ct.ngay_bat_dau AND ct.ngay_ket_thuc
+                           ), 0) / 100, 0)),
+                           '|', bt.so_luong_ton, '|', bt.gia_von) d
                 FROM BIEN_THE_SP bt JOIN SAN_PHAM sp ON sp.ma_san_pham = bt.ma_san_pham
                 JOIN LOAI_SP lo ON lo.ma_loai = sp.ma_loai AND lo.ten_loai <> '{Catalog.ArchivedCategory}'
                 ORDER BY sp.ten_san_pham, bt.kich_co
@@ -186,7 +207,7 @@ public class ShopCommands
                 FROM DON_HANG dh LEFT JOIN VAN_CHUYEN vc ON vc.ma_don_hang = dh.ma_don_hang WHERE dh.ma_don_hang=@id
                 """, new { id }),
             "promotion" => One(c, """
-                SELECT ten_ctkm, loai_khuyen_mai, trang_thai, ngay_bat_dau, ngay_ket_thuc, gia_tri_giam_toi_da, hang_ap_dung,
+                SELECT ten_ctkm, trang_thai, ngay_bat_dau, ngay_ket_thuc, gia_tri_giam_toi_da, hang_ap_dung,
                        so_luong_gioi_han, gioi_han_khach_hang FROM CTKM WHERE ma_ctkm=@id
                 """, new { id }),
             "campaign" => One(c, "SELECT tieu_de, noi_dung, kenh_gui, ma_ctkm, ma_nhom_kh, trang_thai FROM CHIEN_DICH_THONG_BAO WHERE ma_chien_dich=@id", new { id }),
@@ -199,17 +220,23 @@ public class ShopCommands
                 values[k] = v is null or DBNull ? "" : v is DateTime d ? (d.TimeOfDay == TimeSpan.Zero && k != "ngay_bat_dau" && k != "ngay_ket_thuc" && k != "ngay_nhap"
                     ? d.ToString("yyyy-MM-dd") : d.ToString("yyyy-MM-ddTHH:mm"))
                     : v is decimal m ? m.ToString("0.##", CultureInfo.InvariantCulture) : Convert.ToString(v, CultureInfo.InvariantCulture)!;
-
-        if (entity == "promotion")
-        {
-            var sp = One(c, "SELECT ma_san_pham, phan_tram_giam FROM KM_THEO_SP WHERE ma_ctkm=@id LIMIT 1", new { id });
-            var dh = One(c, "SELECT muc_tien_don_hang, phan_tram_giam FROM KM_THEO_DH WHERE ma_ctkm=@id ORDER BY muc_tien_don_hang LIMIT 1", new { id });
-            var vc = One(c, "SELECT ma_voucher, phan_tram_giam FROM KM_THEO_VOUCHER WHERE ma_ctkm=@id LIMIT 1", new { id });
-            if (sp != null) { values["d_san_pham"] = S(sp, "ma_san_pham"); values["d_phan_tram"] = Dec(sp, "phan_tram_giam"); }
-            if (dh != null) { values["d_muc_tien"] = Dec(dh, "muc_tien_don_hang"); values["d_phan_tram"] = Dec(dh, "phan_tram_giam"); }
-            if (vc != null) { values["d_voucher"] = S(vc, "ma_voucher"); values["d_phan_tram"] = Dec(vc, "phan_tram_giam"); }
-        }
         return values;
+    }
+
+    // Chi tiết 3 nhóm ưu đãi (SP, mức đơn, voucher) của một CTKM để điền sẵn biểu mẫu sửa khuyến mãi (_Form.cshtml).
+    public PromoEditData PromoDetails(int id)
+    {
+        using var c = new MySqlConnection(_cs);
+        var sp = c.Query("SELECT ma_san_pham, phan_tram_giam FROM KM_THEO_SP WHERE ma_ctkm=@id ORDER BY ma_san_pham", new { id })
+            .Cast<IDictionary<string, object?>>()
+            .Select(r => (int.Parse(S(r, "ma_san_pham")), decimal.Parse(Dec(r, "phan_tram_giam"), CultureInfo.InvariantCulture))).ToList();
+        var dh = c.Query("SELECT muc_tien_don_hang, phan_tram_giam FROM KM_THEO_DH WHERE ma_ctkm=@id ORDER BY muc_tien_don_hang", new { id })
+            .Cast<IDictionary<string, object?>>()
+            .Select(r => (decimal.Parse(Dec(r, "muc_tien_don_hang"), CultureInfo.InvariantCulture), decimal.Parse(Dec(r, "phan_tram_giam"), CultureInfo.InvariantCulture))).ToList();
+        var vc = c.Query("SELECT ma_voucher, phan_tram_giam FROM KM_THEO_VOUCHER WHERE ma_ctkm=@id ORDER BY ma_voucher", new { id })
+            .Cast<IDictionary<string, object?>>()
+            .Select(r => (S(r, "ma_voucher"), decimal.Parse(Dec(r, "phan_tram_giam"), CultureInfo.InvariantCulture))).ToList();
+        return new PromoEditData(sp, dh, vc);
     }
 
     // Sở thích đã chọn của khách từ KHACH_HANG_SO_THICH, điền sẵn biểu mẫu sửa khách.
@@ -648,16 +675,48 @@ public class ShopCommands
         }
         if (lines.Count == 0) throw new UserError("Đơn hàng cần có ít nhất một sản phẩm.");
 
-        decimal subtotal = 0;
-        var priced = new List<(int Variant, int Qty, decimal Price)>();
+        var lockedVariants = new List<(int Variant, int ProductId, int Qty, decimal OrigPrice)>();
         foreach (var (variant, qty) in lines.OrderBy(line => line.Key))
         {
-            var price = c.ExecuteScalar<decimal?>("SELECT bt.gia_ban FROM BIEN_THE_SP bt JOIN SAN_PHAM sp ON sp.ma_san_pham=bt.ma_san_pham WHERE bt.ma_bien_the=@variant AND bt.trang_thai='hien' AND sp.trang_thai='hien' FOR UPDATE", new { variant }, tx)
+            var vRow = One(c, "SELECT bt.ma_san_pham, bt.gia_ban FROM BIEN_THE_SP bt JOIN SAN_PHAM sp ON sp.ma_san_pham=bt.ma_san_pham WHERE bt.ma_bien_the=@variant AND bt.trang_thai='hien' AND sp.trang_thai='hien' FOR UPDATE", new { variant }, tx)
                 ?? throw new UserError("Có sản phẩm không tồn tại hoặc đang bị ẩn.");
-            priced.Add((variant, qty, price)); subtotal += qty * price;
+            lockedVariants.Add((variant, int.Parse(S(vRow, "ma_san_pham")), qty, decimal.Parse(Dec(vRow, "gia_ban"), CultureInfo.InvariantCulture)));
         }
 
-        int? ctkm = null; decimal discount = 0;
+        // Tầng 1: Khuyến mãi trực tiếp theo sản phẩm (KM_THEO_SP đang hiệu lực, chọn % cao nhất).
+        var prodIds = lockedVariants.Select(x => x.ProductId).Distinct().ToArray();
+        var prodPromos = prodIds.Length == 0
+            ? new Dictionary<int, (int CtkmId, decimal Percent)>()
+            : c.Query("""
+                SELECT k.ma_san_pham, k.ma_ctkm, k.phan_tram_giam
+                FROM KM_THEO_SP k JOIN CTKM ct ON ct.ma_ctkm = k.ma_ctkm
+                WHERE k.ma_san_pham IN @prodIds AND ct.trang_thai = 'hoat_dong' AND NOW() BETWEEN ct.ngay_bat_dau AND ct.ngay_ket_thuc
+                ORDER BY k.phan_tram_giam DESC, k.ma_ctkm
+                """, new { prodIds }, tx).Cast<IDictionary<string, object?>>()
+                .GroupBy(r => int.Parse(S(r, "ma_san_pham")))
+                .ToDictionary(g => g.Key, g => (CtkmId: int.Parse(S(g.First(), "ma_ctkm")), Percent: decimal.Parse(Dec(g.First(), "phan_tram_giam"), CultureInfo.InvariantCulture)));
+
+        decimal grossSubtotal = 0, afterProductSubtotal = 0, totalProductDiscount = 0;
+        var priced = new List<(int Variant, int Qty, decimal OrigPrice, decimal LineDiscount, decimal LineAmount)>();
+        var discountByCtkm = new Dictionary<int, decimal>();
+        foreach (var (variant, productId, qty, origPrice) in lockedVariants)
+        {
+            bool hasPromo = prodPromos.TryGetValue(productId, out var pp);
+            decimal saleUnit = hasPromo && pp.Percent > 0
+                ? Math.Max(0m, origPrice - Math.Round(origPrice * pp.Percent / 100m, 0, MidpointRounding.AwayFromZero))
+                : origPrice;
+            decimal lineDiscount = Math.Max(0m, origPrice - saleUnit) * qty;
+            decimal lineAmount = saleUnit * qty;
+            grossSubtotal += origPrice * qty;
+            afterProductSubtotal += lineAmount;
+            totalProductDiscount += lineDiscount;
+            priced.Add((variant, qty, origPrice, lineDiscount, lineAmount));
+            if (hasPromo && lineDiscount > 0)
+                discountByCtkm[pp.CtkmId] = discountByCtkm.GetValueOrDefault(pp.CtkmId) + lineDiscount;
+        }
+
+        // Tầng 2: Trên afterProductSubtotal, áp Voucher (nếu nhập) hoặc tự động chọn mức đơn (KM_THEO_DH) lợi nhất.
+        int? orderCtkm = null; decimal orderDiscount = 0;
         string code = f.S("ma_voucher");
         if (code.Length > 0)
         {
@@ -669,7 +728,7 @@ public class ShopCommands
             var member = One(c, "SELECT hang_thanh_vien, tong_chi_tieu FROM KHACH_HANG WHERE ma_khach_hang=@customer", new { customer }, tx);
             string tier = member == null ? "thuong" : MemberTier.Effective(S(member, "hang_thanh_vien"), decimal.Parse(Dec(member, "tong_chi_tieu"), CultureInfo.InvariantCulture));
             string needTier = S(km, "hang_ap_dung");
-            if (needTier.Length > 0 && needTier != tier) throw new UserError($"Voucher chỉ áp dụng cho khách hạng {needTier}.");
+            if (!MemberTier.Satisfies(tier, needTier)) throw new UserError($"Voucher chỉ áp dụng cho: {MemberTier.RequirementLabel(needTier)}.");
             if (Catalog.IsBirthdayPromo(S(km, "ten_ctkm")) && !Catalog.IsBirthdayMonth(c.ExecuteScalar<DateTime?>("SELECT ngay_sinh FROM KHACH_HANG WHERE ma_khach_hang=@customer", new { customer }, tx), DateTime.Today))
                 throw new UserError("Voucher sinh nhật chỉ dùng được trong tháng sinh của khách.");
             bool newCustomerOnly = Catalog.IsNewCustomerPromo(S(km, "ten_ctkm"));
@@ -678,38 +737,93 @@ public class ShopCommands
             if (S(km, "so_luong_gioi_han") is { Length: > 0 } lim && int.Parse(S(km, "so_luot_da_dung")) >= int.Parse(lim)) throw new UserError("Voucher đã hết lượt sử dụng.");
             int ctId = int.Parse(S(km, "ma_ctkm"));
             int? perLimit = Catalog.VoucherUseLimit(newCustomerOnly, needTier) ?? (int.TryParse(S(km, "gioi_han_khach_hang"), out int cfg) ? cfg : null);
-            if (perLimit is int per
-                && c.ExecuteScalar<int>("SELECT COUNT(*) FROM LUOT_SU_DUNG_KHUYEN_MAI WHERE ma_ctkm=@ctId AND ma_khach_hang=@customer", new { ctId, customer }, tx) >= per)
+            if (perLimit is int per && c.ExecuteScalar<int>("""
+                SELECT COUNT(*) FROM LUOT_SU_DUNG_KHUYEN_MAI l
+                JOIN DON_HANG d ON d.ma_don_hang = l.ma_don_hang
+                WHERE l.ma_ctkm=@ctId AND l.ma_khach_hang=@customer AND d.ma_ctkm = l.ma_ctkm
+                """, new { ctId, customer }, tx) >= per)
                 throw new UserError($"Khách đã dùng hết số lần cho phép của nhóm voucher này (tối đa {per} lần).");
-            discount = Math.Round(subtotal * decimal.Parse(Dec(km, "phan_tram_giam"), CultureInfo.InvariantCulture) / 100, 0);
-            if (S(km, "gia_tri_giam_toi_da") is { Length: > 0 }) discount = Math.Min(discount, decimal.Parse(Dec(km, "gia_tri_giam_toi_da"), CultureInfo.InvariantCulture));
-            ctkm = ctId;
+            orderDiscount = Math.Round(afterProductSubtotal * decimal.Parse(Dec(km, "phan_tram_giam"), CultureInfo.InvariantCulture) / 100m, 0, MidpointRounding.AwayFromZero);
+            if (S(km, "gia_tri_giam_toi_da") is { Length: > 0 }) orderDiscount = Math.Min(orderDiscount, decimal.Parse(Dec(km, "gia_tri_giam_toi_da"), CultureInfo.InvariantCulture));
+            orderDiscount = Math.Clamp(orderDiscount, 0m, afterProductSubtotal);
+            orderCtkm = ctId;
         }
-        decimal total = subtotal - discount + ship;
+        else if (afterProductSubtotal > 0)
+        {
+            var member = One(c, "SELECT hang_thanh_vien, tong_chi_tieu, ngay_sinh FROM KHACH_HANG WHERE ma_khach_hang=@customer", new { customer }, tx);
+            string tier = member == null ? "thuong" : MemberTier.Effective(S(member, "hang_thanh_vien"), decimal.Parse(Dec(member, "tong_chi_tieu"), CultureInfo.InvariantCulture));
+            DateTime? dob = member != null && member["ngay_sinh"] is DateTime bd ? bd : null;
+            int priorOrders = c.ExecuteScalar<int>("SELECT COUNT(*) FROM DON_HANG WHERE ma_khach_hang=@customer AND trang_thai_don_hang <> 'da_huy'", new { customer }, tx);
+            var dhCandidates = c.Query("""
+                SELECT k.ma_ctkm, ct.ten_ctkm, k.muc_tien_don_hang, k.phan_tram_giam, ct.gia_tri_giam_toi_da,
+                       ct.hang_ap_dung, ct.so_luong_gioi_han, ct.so_luot_da_dung, ct.gioi_han_khach_hang
+                FROM KM_THEO_DH k JOIN CTKM ct ON ct.ma_ctkm = k.ma_ctkm
+                WHERE k.muc_tien_don_hang <= @afterProductSubtotal
+                  AND ct.trang_thai = 'hoat_dong' AND NOW() BETWEEN ct.ngay_bat_dau AND ct.ngay_ket_thuc
+                  AND (ct.so_luong_gioi_han IS NULL OR ct.so_luot_da_dung < ct.so_luong_gioi_han)
+                ORDER BY k.muc_tien_don_hang DESC, k.phan_tram_giam DESC
+                """, new { afterProductSubtotal }, tx).Cast<IDictionary<string, object?>>();
+            (int CtkmId, decimal Discount)? bestDh = null;
+            foreach (var km in dhCandidates)
+            {
+                string needTier = S(km, "hang_ap_dung");
+                if (!MemberTier.Satisfies(tier, needTier)) continue;
+                if (Catalog.IsBirthdayPromo(S(km, "ten_ctkm")) && !Catalog.IsBirthdayMonth(dob, DateTime.Today)) continue;
+                bool newOnly = Catalog.IsNewCustomerPromo(S(km, "ten_ctkm"));
+                if (newOnly && priorOrders > 0) continue;
+                int ctId = int.Parse(S(km, "ma_ctkm"));
+                int? perLimit = Catalog.VoucherUseLimit(newOnly, needTier) ?? (int.TryParse(S(km, "gioi_han_khach_hang"), out int cfg) ? cfg : null);
+                if (perLimit is int per && c.ExecuteScalar<int>("""
+                    SELECT COUNT(*) FROM LUOT_SU_DUNG_KHUYEN_MAI l
+                    JOIN DON_HANG d ON d.ma_don_hang = l.ma_don_hang
+                    WHERE l.ma_ctkm=@ctId AND l.ma_khach_hang=@customer AND d.ma_ctkm = l.ma_ctkm
+                    """, new { ctId, customer }, tx) >= per) continue;
+                decimal disc = Math.Round(afterProductSubtotal * decimal.Parse(Dec(km, "phan_tram_giam"), CultureInfo.InvariantCulture) / 100m, 0, MidpointRounding.AwayFromZero);
+                if (S(km, "gia_tri_giam_toi_da") is { Length: > 0 })
+                    disc = Math.Min(disc, decimal.Parse(Dec(km, "gia_tri_giam_toi_da"), CultureInfo.InvariantCulture));
+                disc = Math.Clamp(disc, 0m, afterProductSubtotal);
+                if (disc > 0 && (bestDh == null || disc > bestDh.Value.Discount)) bestDh = (ctId, disc);
+            }
+            if (bestDh is { } chosen)
+            {
+                var locked = One(c, "SELECT so_luong_gioi_han, so_luot_da_dung FROM CTKM WHERE ma_ctkm=@id FOR UPDATE", new { id = chosen.CtkmId }, tx);
+                if (locked != null && (S(locked, "so_luong_gioi_han") is not { Length: > 0 } lim || int.Parse(S(locked, "so_luot_da_dung")) < int.Parse(lim)))
+                {
+                    orderCtkm = chosen.CtkmId;
+                    orderDiscount = chosen.Discount;
+                }
+            }
+        }
+        if (orderCtkm is int usedOrderCtkm && orderDiscount > 0)
+            discountByCtkm[usedOrderCtkm] = discountByCtkm.GetValueOrDefault(usedOrderCtkm) + orderDiscount;
+
+        decimal totalDiscount = totalProductDiscount + orderDiscount;
+        decimal total = Math.Max(0m, afterProductSubtotal - orderDiscount) + ship;
 
         int order = c.ExecuteScalar<int>("""
             INSERT INTO DON_HANG (ma_khach_hang, ma_nhan_vien, ngay_dat, ten_nguoi_nhan, sdt_nguoi_nhan, dia_chi_giao_hang, ma_ctkm,
                                   tam_tinh, tong_tien_giam_gia, tong_thanh_toan, ma_phuong_thuc_thanh_toan, trang_thai_thanh_toan, trang_thai_don_hang)
-            VALUES (@customer, @emp, NOW(), @name, @phone, @addr, @ctkm, @subtotal, @discount, @total, @pay, 'chua_thanh_toan', @status);
+            VALUES (@customer, @emp, NOW(), @name, @phone, @addr, @orderCtkm, @grossSubtotal, @totalDiscount, @total, @pay, 'chua_thanh_toan', @status);
             SELECT LAST_INSERT_ID();
-            """, new { customer, emp = me.EmployeeId, name, phone, addr, ctkm, subtotal, discount, total, pay, status }, tx);
+            """, new { customer, emp = me.EmployeeId, name, phone, addr, orderCtkm, grossSubtotal, totalDiscount, total, pay, status }, tx);
 
-        foreach (var (variant, qty, price) in priced)
+        foreach (var (variant, qty, origPrice, lineDiscount, lineAmount) in priced)
         {
             if (c.Execute("UPDATE BIEN_THE_SP SET so_luong_ton = so_luong_ton - @qty WHERE ma_bien_the=@variant AND so_luong_ton >= @qty", new { qty, variant }, tx) == 0)
                 throw new UserError("Không đủ tồn kho cho: " + c.ExecuteScalar<string>("SELECT CONCAT(sp.ten_san_pham, IF(CONCAT_WS('', bt.kich_co, bt.mau_sac) = '', '', CONCAT(' (', CONCAT_WS(' / ', bt.kich_co, bt.mau_sac), ')'))) FROM BIEN_THE_SP bt JOIN SAN_PHAM sp ON sp.ma_san_pham = bt.ma_san_pham WHERE bt.ma_bien_the=@variant", new { variant }, tx) + ".");
-            c.Execute("INSERT INTO CHI_TIET_DON_HANG (ma_don_hang, ma_bien_the, so_luong, don_gia, giam_gia, thanh_tien) VALUES (@order, @variant, @qty, @price, 0, @amount)",
-                new { order, variant, qty, price, amount = qty * price }, tx);
+            c.Execute("INSERT INTO CHI_TIET_DON_HANG (ma_don_hang, ma_bien_the, so_luong, don_gia, giam_gia, thanh_tien) VALUES (@order, @variant, @qty, @origPrice, @lineDiscount, @lineAmount)",
+                new { order, variant, qty, origPrice, lineDiscount, lineAmount }, tx);
         }
         string carrier = f.S("ten_don_vi_van_chuyen");
         if (carrier.Length > 0 || ship > 0)
             c.Execute("INSERT INTO VAN_CHUYEN (ma_don_hang, ma_nhan_vien, ten_don_vi_van_chuyen, ma_van_don, phi_van_chuyen, trang_thai) VALUES (@order, @emp, @carrier, @track, @ship, 'cho_lay_hang')",
                 new { order, emp = me.EmployeeId, carrier = carrier.Length > 0 ? carrier : "Tại quầy", track = f.N("ma_van_don"), ship }, tx);
-        if (ctkm != null)
-        {
-            c.Execute("INSERT INTO LUOT_SU_DUNG_KHUYEN_MAI (ma_ctkm, ma_khach_hang, ma_don_hang, so_tien_giam, ngay_su_dung) VALUES (@ctkm, @customer, @order, @discount, NOW())", new { ctkm, customer, order, discount }, tx);
-            c.Execute("UPDATE CTKM SET so_luot_da_dung = so_luot_da_dung + 1 WHERE ma_ctkm=@ctkm", new { ctkm }, tx);
-        }
+        foreach (var (usedCtkm, usedAmount) in discountByCtkm)
+            if (usedAmount > 0)
+                c.Execute("INSERT INTO LUOT_SU_DUNG_KHUYEN_MAI (ma_ctkm, ma_khach_hang, ma_don_hang, so_tien_giam, ngay_su_dung) VALUES (@usedCtkm, @customer, @order, @usedAmount, NOW())",
+                    new { usedCtkm, customer, order, usedAmount }, tx);
+        if (orderCtkm != null)
+            c.Execute("UPDATE CTKM SET so_luot_da_dung = so_luot_da_dung + 1 WHERE ma_ctkm=@orderCtkm", new { orderCtkm }, tx);
         string extra = "";
         if (paid == "da_thanh_toan") { extra = " Đã lập hóa đơn " + CreateInvoice(c, tx, order) + "."; c.Execute("UPDATE DON_HANG SET trang_thai_thanh_toan='da_thanh_toan' WHERE ma_don_hang=@order", new { order }, tx); }
         return $"Đã tạo đơn hàng DH{order:D5}, tổng thanh toán {total:N0}đ." + extra;
@@ -768,11 +882,13 @@ public class ShopCommands
         return msg;
     }
 
-    // Đơn bị hủy: hoàn lại voucher đã áp dụng (xóa lượt dùng của đơn, trả lại lượt dùng chung của chương trình) để khách dùng lại ở lần mua sau.
+    // Đơn bị hủy: hoàn lại lượt dùng cấp đơn (voucher / mức đơn theo DON_HANG.ma_ctkm) và xóa lịch sử giảm giá của đơn.
     static void RefundVoucher(MySqlConnection c, MySqlTransaction tx, int order)
     {
         c.Execute("""
-            UPDATE CTKM ct JOIN (SELECT ma_ctkm, COUNT(*) AS n FROM LUOT_SU_DUNG_KHUYEN_MAI WHERE ma_don_hang = @order GROUP BY ma_ctkm) l ON l.ma_ctkm = ct.ma_ctkm
+            UPDATE CTKM ct
+            JOIN DON_HANG d ON d.ma_ctkm = ct.ma_ctkm AND d.ma_don_hang = @order
+            JOIN (SELECT ma_ctkm, COUNT(*) AS n FROM LUOT_SU_DUNG_KHUYEN_MAI WHERE ma_don_hang = @order GROUP BY ma_ctkm) l ON l.ma_ctkm = ct.ma_ctkm
             SET ct.so_luot_da_dung = GREATEST(ct.so_luot_da_dung - l.n, 0)
             """, new { order }, tx);
         c.Execute("DELETE FROM LUOT_SU_DUNG_KHUYEN_MAI WHERE ma_don_hang = @order", new { order }, tx);
@@ -850,23 +966,84 @@ public class ShopCommands
         return number;
     }
 
-    // Thêm/sửa chương trình khuyến mãi CTKM và chi tiết theo loại: KM_THEO_SP, KM_THEO_DH hoặc KM_THEO_VOUCHER.
+    // Thêm/sửa chương trình khuyến mãi CTKM kèm đồng thời cả 3 nhóm chi tiết: KM_THEO_SP, KM_THEO_DH và KM_THEO_VOUCHER.
     string SavePromotion(MySqlConnection c, MySqlTransaction tx, int id, Form f)
     {
-        string name = f.S("ten_ctkm"), type = f.S("loai_khuyen_mai"), status = f.S("trang_thai");
+        string name = f.S("ten_ctkm"), status = f.S("trang_thai");
         var start = f.Date("ngay_bat_dau"); var end = f.Date("ngay_ket_thuc");
         if (name.Length == 0) throw new UserError("Vui lòng nhập tên chương trình.");
-        if (type is not ("theo_san_pham" or "theo_don_hang" or "theo_voucher")) throw new UserError("Vui lòng chọn loại khuyến mãi.");
         if (start == null || end == null) throw new UserError("Vui lòng nhập thời gian áp dụng.");
         if (end <= start) throw new UserError("Ngày kết thúc phải sau ngày bắt đầu.");
         if (status is not ("hoat_dong" or "ngung" or "het_han")) status = "hoat_dong";
 
-        decimal pct = f.D("d_phan_tram");
-        if (pct <= 0 || pct > 100) throw new UserError("Phần trăm giảm phải lớn hơn 0 và không quá 100.");
-        int product = f.I("d_san_pham"); decimal threshold = f.D("d_muc_tien"); string voucher = f.S("d_voucher");
-        if (type == "theo_san_pham" && product == 0) throw new UserError("Vui lòng chọn sản phẩm được giảm.");
-        if (type == "theo_don_hang" && threshold <= 0) throw new UserError("Vui lòng nhập mốc tiền đơn hàng.");
-        if (type == "theo_voucher" && voucher.Length == 0) throw new UserError("Vui lòng nhập mã voucher.");
+        static bool TryDec(string s, out decimal val) =>
+            decimal.TryParse(s.Replace(',', '.'), NumberStyles.Number, CultureInfo.InvariantCulture, out val);
+
+        var spRows = new List<(int ProductId, decimal Pct)>();
+        var spSeen = new HashSet<int>();
+        string[] spIds = f.All("km_sp_id"), spPcts = f.All("km_sp_pct");
+        for (int i = 0; i < Math.Max(spIds.Length, spPcts.Length); i++)
+        {
+            string rawId = i < spIds.Length ? spIds[i] : "", rawPct = i < spPcts.Length ? spPcts[i] : "";
+            if (rawId.Length == 0 && rawPct.Length == 0) continue;
+            if (!int.TryParse(rawId, NumberStyles.Integer, CultureInfo.InvariantCulture, out int pid) || pid <= 0)
+                throw new UserError("Vui lòng chọn sản phẩm cho từng dòng giảm trực tiếp.");
+            if (!TryDec(rawPct, out decimal pct) || pct <= 0 || pct > 100)
+                throw new UserError("Phần trăm giảm theo sản phẩm phải lớn hơn 0 và không quá 100.");
+            if (!spSeen.Add(pid)) throw new UserError("Mỗi sản phẩm chỉ nên cấu hình một dòng trong cùng chương trình.");
+            spRows.Add((pid, pct));
+        }
+
+        var dhRows = new List<(decimal Threshold, decimal Pct)>();
+        var dhSeen = new HashSet<decimal>();
+        string[] dhMucs = f.All("km_dh_muc"), dhPcts = f.All("km_dh_pct");
+        for (int i = 0; i < Math.Max(dhMucs.Length, dhPcts.Length); i++)
+        {
+            string rawMuc = i < dhMucs.Length ? dhMucs[i] : "", rawPct = i < dhPcts.Length ? dhPcts[i] : "";
+            if (rawMuc.Length == 0 && rawPct.Length == 0) continue;
+            if (!TryDec(rawMuc, out decimal threshold) || threshold <= 0)
+                throw new UserError("Mốc tiền hóa đơn phải lớn hơn 0.");
+            if (!TryDec(rawPct, out decimal pct) || pct <= 0 || pct > 100)
+                throw new UserError("Phần trăm giảm theo mức hóa đơn phải lớn hơn 0 và không quá 100.");
+            if (!dhSeen.Add(threshold)) throw new UserError("Các mức tiền hóa đơn trong cùng chương trình không được trùng nhau.");
+            dhRows.Add((threshold, pct));
+        }
+
+        var vcRows = new List<(string Code, decimal Pct)>();
+        var vcSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        string[] vcCodes = f.All("km_vc_ma"), vcPcts = f.All("km_vc_pct");
+        for (int i = 0; i < Math.Max(vcCodes.Length, vcPcts.Length); i++)
+        {
+            string rawCode = i < vcCodes.Length ? vcCodes[i] : "", rawPct = i < vcPcts.Length ? vcPcts[i] : "";
+            if (rawCode.Length == 0 && rawPct.Length == 0) continue;
+            string code = rawCode.Trim().ToUpperInvariant();
+            if (!Regex.IsMatch(code, @"^[A-Za-z0-9_-]{3,50}$"))
+                throw new UserError("Mã voucher cần từ 3–50 ký tự chữ, số, gạch dưới hoặc gạch ngang (không khoảng trắng).");
+            if (!TryDec(rawPct, out decimal pct) || pct <= 0 || pct > 100)
+                throw new UserError("Phần trăm giảm của voucher phải lớn hơn 0 và không quá 100.");
+            if (!vcSeen.Add(code)) throw new UserError($"Mã voucher \"{code}\" bị trùng trong biểu mẫu.");
+            vcRows.Add((code, pct));
+        }
+
+        // Hỗ trợ biểu mẫu cũ gửi một dòng duy nhất qua loai_khuyen_mai / d_*.
+        if (spRows.Count + dhRows.Count + vcRows.Count == 0 && f.S("loai_khuyen_mai") is { Length: > 0 } legacyType)
+        {
+            decimal legacyPct = f.D("d_phan_tram");
+            if (legacyPct <= 0 || legacyPct > 100) throw new UserError("Phần trăm giảm phải lớn hơn 0 và không quá 100.");
+            if (legacyType == "theo_san_pham" && f.I("d_san_pham") is > 0 and var lp) spRows.Add((lp, legacyPct));
+            else if (legacyType == "theo_don_hang" && f.D("d_muc_tien") is > 0 and var lt) dhRows.Add((lt, legacyPct));
+            else if (legacyType == "theo_voucher" && f.S("d_voucher") is { Length: > 0 } lv) vcRows.Add((lv.Trim().ToUpperInvariant(), legacyPct));
+        }
+
+        if (spRows.Count + dhRows.Count + vcRows.Count == 0)
+            throw new UserError("Vui lòng cấu hình ít nhất 1 ưu đãi (theo sản phẩm, theo mức hóa đơn hoặc mã voucher).");
+
+        foreach (var vc in vcRows)
+            if (c.ExecuteScalar<int>("SELECT COUNT(*) FROM KM_THEO_VOUCHER WHERE ma_voucher=@code AND ma_ctkm<>@id", new { code = vc.Code, id }, tx) > 0)
+                throw new UserError($"Mã voucher \"{vc.Code}\" đã tồn tại ở chương trình khác.");
+
+        // Giữ nguyên giá trị enum hợp lệ với ràng buộc CK_CTKM_LOAI hiện có trong CSDL.
+        string type = vcRows.Count > 0 ? "theo_voucher" : dhRows.Count > 0 ? "theo_don_hang" : "theo_san_pham";
 
         var p = new { name, type, status, start, end, max = f.ND("gia_tri_giam_toi_da"), tier = f.N("hang_ap_dung"), limit = f.NI("so_luong_gioi_han"), per = f.NI("gioi_han_khach_hang"), id };
         if (id == 0)
@@ -884,9 +1061,13 @@ public class ShopCommands
             c.Execute("DELETE FROM KM_THEO_DH WHERE ma_ctkm=@id", new { id }, tx);
             c.Execute("DELETE FROM KM_THEO_VOUCHER WHERE ma_ctkm=@id", new { id }, tx);
         }
-        if (type == "theo_san_pham") c.Execute("INSERT INTO KM_THEO_SP (ma_ctkm, ma_san_pham, phan_tram_giam) VALUES (@id, @product, @pct)", new { id, product, pct }, tx);
-        else if (type == "theo_don_hang") c.Execute("INSERT INTO KM_THEO_DH (ma_ctkm, muc_tien_don_hang, phan_tram_giam) VALUES (@id, @threshold, @pct)", new { id, threshold, pct }, tx);
-        else c.Execute("INSERT INTO KM_THEO_VOUCHER (ma_ctkm, ma_voucher, phan_tram_giam) VALUES (@id, @voucher, @pct)", new { id, voucher, pct }, tx);
+
+        foreach (var sp in spRows)
+            c.Execute("INSERT INTO KM_THEO_SP (ma_ctkm, ma_san_pham, phan_tram_giam) VALUES (@id, @product, @pct)", new { id, product = sp.ProductId, pct = sp.Pct }, tx);
+        foreach (var dh in dhRows)
+            c.Execute("INSERT INTO KM_THEO_DH (ma_ctkm, muc_tien_don_hang, phan_tram_giam) VALUES (@id, @threshold, @pct)", new { id, threshold = dh.Threshold, pct = dh.Pct }, tx);
+        foreach (var vc in vcRows)
+            c.Execute("INSERT INTO KM_THEO_VOUCHER (ma_ctkm, ma_voucher, phan_tram_giam) VALUES (@id, @voucher, @pct)", new { id, voucher = vc.Code, pct = vc.Pct }, tx);
         return $"Đã lưu chương trình khuyến mãi \"{name}\".";
     }
 

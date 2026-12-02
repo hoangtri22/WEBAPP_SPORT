@@ -4,6 +4,7 @@
         <a class="image-link" asp-controller="Shop" asp-action="Detail" asp-route-id="@Model.Id" aria-label="@Model.Name"></a>
         @if (!string.IsNullOrEmpty(Model.Image)) { <img src="@Model.Image" alt="@Model.Name" loading="lazy" onerror="this.style.visibility='hidden'" /> }
         @if (Model.Stock <= 0) { <span class="badge">Hết hàng</span> }
+        else if (Model.HasSale) { <span class="badge sale">@Model.SaleBadgeText</span> }
         <a class="quick-add has-cart" asp-controller="Shop" asp-action="Detail" asp-route-id="@Model.Id">@Icons.Svg("shopping-bag", 16) Chọn mua</a>
         <form method="post" class="quick-cart-form" asp-controller="Cart" asp-action="QuickAdd">
             <input type="hidden" name="productId" value="@Model.Id" />
@@ -14,6 +15,6 @@
     <div class="shop-product-info">
         <div><span>@Model.Category</span></div>
         <h3><a asp-controller="Shop" asp-action="Detail" asp-route-id="@Model.Id">@Model.Name</a></h3>
-        <p><strong>@Model.PriceText</strong></p>
+        <p><strong>@Model.PriceText</strong>@if (Model.HasSale) { <del>@Model.OriginalPriceText</del> }</p>
     </div>
 </article>

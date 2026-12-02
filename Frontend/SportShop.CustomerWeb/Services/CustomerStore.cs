@@ -207,15 +207,18 @@ public class CustomerStore(IConfiguration config)
     }
 
 
-    // Sản phẩm nổi bật cho trang chủ (Views/Home/Index.cshtml): các sản phẩm mới nhất còn hàng từ SAN_PHAM, LOAI_SP, BIEN_THE_SP.
+    // Sản phẩm nổi bật cho trang chủ (Views/Home/Index.cshtml): các sản phẩm mới nhất còn hàng từ SAN_PHAM, LOAI_SP, BIEN_THE_SP, kèm giá giảm KM_THEO_SP.
     public List<StoreProduct> FeaturedProducts(int count)
     {
         using var c = Open();
         var vi = new System.Globalization.CultureInfo("vi-VN");
-        return c.Query<(int Id, string Name, string Type, decimal? Price, string? Image)>("""
+        return c.Query<(int Id, string Name, string Type, decimal? Price, string? Image, decimal? SalePct)>("""
             SELECT sp.ma_san_pham, sp.ten_san_pham, l.ten_loai, MIN(bt.gia_ban),
                    (SELECT b2.hinh_anh FROM BIEN_THE_SP b2 WHERE b2.ma_san_pham = sp.ma_san_pham AND b2.hinh_anh IS NOT NULL
-                    ORDER BY b2.trang_thai = 'an', b2.ma_bien_the LIMIT 1) AS hinh_anh
+                    ORDER BY b2.trang_thai = 'an', b2.ma_bien_the LIMIT 1) AS hinh_anh,
+                   (SELECT k.phan_tram_giam FROM KM_THEO_SP k JOIN CTKM ct ON ct.ma_ctkm = k.ma_ctkm
+                    WHERE k.ma_san_pham = sp.ma_san_pham AND ct.trang_thai = 'hoat_dong' AND NOW() BETWEEN ct.ngay_bat_dau AND ct.ngay_ket_thuc
+                    ORDER BY k.phan_tram_giam DESC, k.ma_ctkm LIMIT 1) AS sale_pct
             FROM SAN_PHAM sp
             JOIN LOAI_SP l ON l.ma_loai = sp.ma_loai
             LEFT JOIN BIEN_THE_SP bt ON bt.ma_san_pham = sp.ma_san_pham AND bt.trang_thai = 'hien'
@@ -225,8 +228,21 @@ public class CustomerStore(IConfiguration config)
             ORDER BY sp.ma_san_pham DESC
             LIMIT @count
             """, new { count })
-            .Select(p => new StoreProduct(p.Id, p.Name, p.Type,
-                p.Price is decimal v ? string.Format(vi, "{0:N0}₫", v) : "Liên hệ", "", "", p.Image ?? ""))
+            .Select(p =>
+            {
+                decimal pct = p.SalePct ?? 0m;
+                if (p.Price is decimal orig)
+                {
+                    decimal sale = CatalogCache.SalePrice(orig, pct);
+                    bool hasSale = pct > 0 && sale < orig;
+                    return new StoreProduct(p.Id, p.Name, p.Type,
+                        string.Format(vi, "{0:N0}₫", sale),
+                        hasSale ? string.Format(vi, "{0:N0}₫", orig) : "",
+                        hasSale ? $"-{pct:0.#}%" : "",
+                        p.Image ?? "");
+                }
+                return new StoreProduct(p.Id, p.Name, p.Type, "Liên hệ", "", "", p.Image ?? "");
+            })
             .ToList();
     }
 

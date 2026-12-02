@@ -59,8 +59,45 @@ public record Supplier(int Id, string Name, string Phone, string Email, string A
 // Phiếu nhập hàng (PHIEU_NHAP_HANG).
 public record ImportSlip(int Id, string Supplier, DateTime Date, int Quantity, string Employee, decimal Total, string Items = "");
 
-// Chương trình khuyến mãi (CTKM).
-public record Promotion(int Id, string Name, string Type, DateTime Start, DateTime End, string Discount, string Status, int Uses);
+// Chi tiết giảm giá trực tiếp theo sản phẩm thuộc một CTKM (KM_THEO_SP).
+public record PromoProductItem(int ProductId, string ProductName, string Category, decimal OriginalPrice, decimal DiscountPercent)
+{
+    public decimal SalePrice => DiscountPercent > 0
+        ? Math.Max(0m, OriginalPrice - Math.Round(OriginalPrice * DiscountPercent / 100m, 0, MidpointRounding.AwayFromZero))
+        : OriginalPrice;
+}
+
+// Mức giảm theo giá trị đơn hàng thuộc một CTKM (KM_THEO_DH).
+public record PromoOrderTier(decimal Threshold, decimal DiscountPercent);
+
+// Mã voucher thuộc một CTKM (KM_THEO_VOUCHER).
+public record PromoVoucherItem(string Code, decimal DiscountPercent);
+
+// Lượt áp dụng thực tế của một CTKM trên đơn hàng (từ DON_HANG / LUOT_SU_DUNG_KHUYEN_MAI).
+public record PromoAppliedOrder(int OrderId, string Code, int CustomerId, string CustomerName, DateTime Date, decimal OrderTotal, decimal DiscountAmount, string OrderStatus, bool IsOrderLevel);
+
+// Chương trình khuyến mãi (CTKM), chứa đồng thời tối đa 3 nhóm ưu đãi: theo sản phẩm, theo mức đơn, theo voucher.
+public record Promotion(
+    int Id,
+    string Name,
+    string Type,
+    DateTime Start,
+    DateTime End,
+    string Discount,
+    string Status,
+    int Uses,
+    decimal? MaxDiscount = null,
+    string? Tier = null,
+    int? Limit = null,
+    int? PerCustomer = null,
+    List<PromoProductItem>? ProductItems = null,
+    List<PromoOrderTier>? OrderTiers = null,
+    List<PromoVoucherItem>? Vouchers = null)
+{
+    public IReadOnlyList<PromoProductItem> Products => ProductItems ?? [];
+    public IReadOnlyList<PromoOrderTier> Tiers => OrderTiers ?? [];
+    public IReadOnlyList<PromoVoucherItem> VoucherItems => Vouchers ?? [];
+}
 
 // Chiến dịch thông báo (CHIEN_DICH_THONG_BAO).
 public record Campaign(string Title, string Channel, string Group, string Promotion, string Creator, bool Sent, int Id = 0);

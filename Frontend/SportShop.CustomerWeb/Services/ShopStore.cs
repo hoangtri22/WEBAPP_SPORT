@@ -35,31 +35,38 @@ public class ShopStore(IConfiguration config, CartStore carts, CatalogCache cata
     // Khóa sắp xếp: như Fold nhưng "đ" đứng cùng "d" (cách MySQL xếp tên và màu: Cam, Đen, Đỏ, Hồng).
     static string SortKey(string? s) => Fold(s).Replace('đ', 'd');
 
-    // Tìm sản phẩm theo ProductQuery trên CatalogCache để không truy vấn MySQL: từ khóa khớp tên hoặc loại; giá, size, màu áp lên biến thể còn bán và còn hàng; các điều kiện Không (nq, ncat, nsize, ncolor) loại trừ.
+    // Tìm sản phẩm theo ProductQuery trên CatalogCache để không truy vấn MySQL: tự động áp khuyến mãi theo sản phẩm (KM_THEO_SP); giá, size, màu áp lên biến thể còn bán và còn hàng.
     public List<ShopProduct> Search(ProductQuery q)
     {
         if (q.MinPrice > 0 && q.MaxPrice > 0 && q.MinPrice > q.MaxPrice) (q.MinPrice, q.MaxPrice) = (q.MaxPrice, q.MinPrice);
         var words = q.Words.Select(Fold).ToArray();
         var notWords = q.NotWords.Select(Fold).ToArray();
         string size = Fold(q.Size?.Trim()), color = Fold(q.Color?.Trim());
+        var snap = catalog.Get();
 
-        var found = new List<(CatalogProduct P, decimal? Min, decimal? Max, int Stock)>();
-        foreach (var p in catalog.Get().Products)
+        var found = new List<(CatalogProduct P, decimal? Min, decimal? Max, int Stock, decimal? OrigMin, decimal? OrigMax, decimal SalePct)>();
+        foreach (var p in snap.Products)
         {
             if (q.Category is int category && (p.CategoryId == category) == q.NotCategory) continue;
             var text = Fold(p.Name) + "\n" + Fold(p.Category);
             if (words.Any(w => !text.Contains(w)) || notWords.Any(text.Contains)) continue;
+            decimal salePct = snap.ActivePromo(p.Id)?.Percent ?? 0m;
+            decimal SaleOf(decimal orig) => CatalogCache.SalePrice(orig, salePct);
             bool Has(Func<CatalogVariant, bool> match) => p.Variants.Any(v => v.Visible && v.Stock > 0 && match(v));
             if (q.NotSize && size.Length > 0 && Has(v => Fold(v.Size) == size)) continue;
             if (q.NotColor && color.Length > 0 && Has(v => Fold(v.Color) == color)) continue;
             if (q.HasVariantFilter && !p.Variants.Any(v => v.Visible && v.Stock > 0
-                && !(q.MinPrice is > 0 && v.Price < q.MinPrice) && !(q.MaxPrice is > 0 && v.Price > q.MaxPrice)
+                && !(q.MinPrice is > 0 && SaleOf(v.Price) < q.MinPrice) && !(q.MaxPrice is > 0 && SaleOf(v.Price) > q.MaxPrice)
                 && (size.Length == 0 || q.NotSize || Fold(v.Size) == size) && (color.Length == 0 || q.NotColor || Fold(v.Color) == color))) continue;
             var visible = p.Variants.Where(v => v.Visible).ToList();
-            found.Add((p, visible.Count == 0 ? null : visible.Min(v => v.Price), visible.Count == 0 ? null : visible.Max(v => v.Price), visible.Sum(v => v.Stock)));
+            decimal? origMin = visible.Count == 0 ? null : visible.Min(v => v.Price);
+            decimal? origMax = visible.Count == 0 ? null : visible.Max(v => v.Price);
+            decimal? min = origMin is decimal m1 ? SaleOf(m1) : null;
+            decimal? max = origMax is decimal m2 ? SaleOf(m2) : null;
+            found.Add((p, min, max, visible.Sum(v => v.Stock), origMin, origMax, salePct));
         }
 
-        IEnumerable<(CatalogProduct P, decimal? Min, decimal? Max, int Stock)> sorted = q.Sort switch
+        IEnumerable<(CatalogProduct P, decimal? Min, decimal? Max, int Stock, decimal? OrigMin, decimal? OrigMax, decimal SalePct)> sorted = q.Sort switch
         {
             "price_asc" => found.OrderBy(x => x.Min == null).ThenBy(x => x.Min).ThenByDescending(x => x.P.Id),
             "price_desc" => found.OrderByDescending(x => x.Max).ThenByDescending(x => x.P.Id),
@@ -68,7 +75,7 @@ public class ShopStore(IConfiguration config, CartStore carts, CatalogCache cata
         };
         return sorted.Take(q.Take ?? 1000).Select(x => new ShopProduct(x.P.Id, x.P.Name, x.P.Category, x.P.Unit, x.P.Description,
             x.P.Variants.Where(v => v.Image != null).OrderBy(v => !v.Visible).ThenBy(v => v.Id).FirstOrDefault()?.Image,
-            x.Min, x.Max, x.Stock)).ToList();
+            x.Min, x.Max, x.Stock, x.OrigMin, x.OrigMax, x.SalePct)).ToList();
     }
 
     // Các size và màu đang có bán (biến thể hiện, còn hàng) để khách chọn trong tìm kiếm nâng cao.
@@ -81,7 +88,7 @@ public class ShopStore(IConfiguration config, CartStore carts, CatalogCache cata
         return (Distinct(sellable.Select(v => v.Size)), Distinct(sellable.Select(v => v.Color)));
     }
 
-    // Chi tiết một sản phẩm đang hiện và các biến thể (size, màu, giá, tồn kho, ảnh) trong BIEN_THE_SP.
+    // Chi tiết một sản phẩm đang hiện và các biến thể (size, màu, giá đã áp KM_THEO_SP, giá gốc, tồn kho, ảnh) trong BIEN_THE_SP.
     public (ShopProduct Product, List<ShopVariant> Variants)? Product(int id)
     {
         using var c = Open();
@@ -97,10 +104,21 @@ public class ShopStore(IConfiguration config, CartStore carts, CatalogCache cata
             GROUP BY sp.ma_san_pham, sp.ten_san_pham, l.ten_loai, sp.don_vi_tinh, sp.mo_ta
             """, new { id }).Cast<IDictionary<string, object?>>().FirstOrDefault();
         if (r == null) return null;
+        decimal salePct = c.ExecuteScalar<decimal?>("""
+            SELECT k.phan_tram_giam FROM KM_THEO_SP k
+            JOIN CTKM ct ON ct.ma_ctkm = k.ma_ctkm
+            WHERE k.ma_san_pham = @id AND ct.trang_thai = 'hoat_dong' AND NOW() BETWEEN ct.ngay_bat_dau AND ct.ngay_ket_thuc
+            ORDER BY k.phan_tram_giam DESC, k.ma_ctkm LIMIT 1
+            """, new { id }) ?? 0m;
         var variants = c.Query("SELECT ma_bien_the, kich_co, mau_sac, gia_ban, so_luong_ton, hinh_anh FROM BIEN_THE_SP WHERE ma_san_pham=@id AND trang_thai='hien' ORDER BY gia_ban, ma_bien_the", new { id })
             .Cast<IDictionary<string, object?>>()
-            .Select(v => new ShopVariant(I(v, "ma_bien_the"), NS(v, "kich_co"), NS(v, "mau_sac"), D(v, "gia_ban"), I(v, "so_luong_ton"), NS(v, "hinh_anh"))).ToList();
-        return (ToProduct(r), variants);
+            .Select(v =>
+            {
+                decimal orig = D(v, "gia_ban");
+                decimal sale = CatalogCache.SalePrice(orig, salePct);
+                return new ShopVariant(I(v, "ma_bien_the"), NS(v, "kich_co"), NS(v, "mau_sac"), sale, I(v, "so_luong_ton"), NS(v, "hinh_anh"), orig, salePct);
+            }).ToList();
+        return (ToProduct(r, salePct), variants);
     }
 
     // Voucher đang hiệu lực và còn lượt dùng (KM_THEO_VOUCHER JOIN CTKM).
@@ -128,6 +146,77 @@ public class ShopStore(IConfiguration config, CartStore carts, CatalogCache cata
             catch (OrderError) { }
         }
         return list.OrderByDescending(x => x.Discount).ThenBy(x => x.Promo.Code).ToList();
+    }
+
+    // Các chương trình khuyến mãi tổng hợp đang diễn ra (gồm cả 3 phần: mã voucher, mức giảm hóa đơn, sản phẩm giảm giá).
+    public List<CampaignView> ActiveCampaigns()
+    {
+        using var c = Open();
+        var camps = c.Query("""
+            SELECT ma_ctkm, ten_ctkm, ngay_bat_dau, ngay_ket_thuc, gia_tri_giam_toi_da, hang_ap_dung, gioi_han_khach_hang
+            FROM CTKM
+            WHERE trang_thai = 'hoat_dong' AND NOW() BETWEEN ngay_bat_dau AND ngay_ket_thuc
+              AND (so_luong_gioi_han IS NULL OR so_luot_da_dung < so_luong_gioi_han)
+            ORDER BY ngay_bat_dau DESC, ma_ctkm DESC
+            """).Cast<IDictionary<string, object?>>().ToList();
+        if (camps.Count == 0) return [];
+
+        var ids = camps.Select(x => I(x, "ma_ctkm")).ToArray();
+        var vouchersByCtkm = c.Query("""
+            SELECT ma_ctkm, ma_voucher, phan_tram_giam
+            FROM KM_THEO_VOUCHER
+            WHERE ma_ctkm IN @ids
+            ORDER BY phan_tram_giam DESC, ma_voucher
+            """, new { ids }).Cast<IDictionary<string, object?>>()
+            .ToLookup(r => I(r, "ma_ctkm"), r => new CampaignVoucherView(S(r, "ma_voucher"), D(r, "phan_tram_giam")));
+        var tiersByCtkm = c.Query("""
+            SELECT ma_ctkm, muc_tien_don_hang, phan_tram_giam
+            FROM KM_THEO_DH
+            WHERE ma_ctkm IN @ids
+            ORDER BY muc_tien_don_hang
+            """, new { ids }).Cast<IDictionary<string, object?>>()
+            .ToLookup(r => I(r, "ma_ctkm"), r => new CampaignTierView(D(r, "muc_tien_don_hang"), D(r, "phan_tram_giam")));
+        var productsByCtkm = c.Query("""
+            SELECT ma_ctkm, ma_san_pham, phan_tram_giam
+            FROM KM_THEO_SP
+            WHERE ma_ctkm IN @ids
+            ORDER BY phan_tram_giam DESC, ma_san_pham
+            """, new { ids }).Cast<IDictionary<string, object?>>()
+            .ToLookup(r => I(r, "ma_ctkm"), r => (ProductId: I(r, "ma_san_pham"), Percent: D(r, "phan_tram_giam")));
+
+        var catalogById = catalog.Get().Products.ToDictionary(p => p.Id);
+        var result = new List<CampaignView>();
+        foreach (var row in camps)
+        {
+            int id = I(row, "ma_ctkm");
+            var vouchers = vouchersByCtkm[id].ToList();
+            var tiers = tiersByCtkm[id].ToList();
+            var products = new List<ShopProduct>();
+            foreach (var (productId, pct) in productsByCtkm[id])
+            {
+                if (!catalogById.TryGetValue(productId, out var cp)) continue;
+                var visible = cp.Variants.Where(v => v.Visible).ToList();
+                decimal? origMin = visible.Count == 0 ? null : visible.Min(v => v.Price);
+                decimal? origMax = visible.Count == 0 ? null : visible.Max(v => v.Price);
+                decimal? min = origMin is decimal m1 ? CatalogCache.SalePrice(m1, pct) : null;
+                decimal? max = origMax is decimal m2 ? CatalogCache.SalePrice(m2, pct) : null;
+                var img = cp.Variants.Where(v => v.Image != null).OrderBy(v => !v.Visible).ThenBy(v => v.Id).FirstOrDefault()?.Image;
+                products.Add(new ShopProduct(cp.Id, cp.Name, cp.Category, cp.Unit, cp.Description, img, min, max, visible.Sum(v => v.Stock), origMin, origMax, pct));
+            }
+            if (vouchers.Count == 0 && tiers.Count == 0 && products.Count == 0) continue;
+            result.Add(new CampaignView(
+                id,
+                S(row, "ten_ctkm"),
+                T(row, "ngay_bat_dau"),
+                T(row, "ngay_ket_thuc"),
+                ND(row, "gia_tri_giam_toi_da"),
+                NS(row, "hang_ap_dung"),
+                NI(row, "gioi_han_khach_hang"),
+                vouchers,
+                tiers,
+                products));
+        }
+        return result;
     }
 
 
@@ -194,20 +283,39 @@ public class ShopStore(IConfiguration config, CartStore carts, CatalogCache cata
     // Lấy các dòng giỏ của khách trong session.
     public List<CartLine> CartLines(ISession session) => CustomerOf(session) > 0 ? CartLines(CustomerOf(session)) : [];
 
-    // Dòng giỏ: số lượng từ CartStore, giá và tồn kho từ BIEN_THE_SP; giữ dòng hết hàng đến khi checkout từ chối hoặc khách xóa.
+    // Dòng giỏ: số lượng từ CartStore, giá gốc và % giảm giá từ KM_THEO_SP đang hiệu lực; giữ dòng hết hàng đến khi checkout từ chối hoặc khách xóa.
     public List<CartLine> CartLines(int customerId)
     {
         var cart = GetCart(customerId);
         if (cart.Count == 0) return [];
         var ids = cart.Keys.ToArray();
         using var c = Open();
-        return c.Query("""
+        var rows = c.Query("""
             SELECT bt.ma_bien_the, sp.ma_san_pham, sp.ten_san_pham, bt.kich_co, bt.mau_sac, bt.hinh_anh, bt.gia_ban,
                    CASE WHEN bt.trang_thai='hien' AND sp.trang_thai='hien' THEN bt.so_luong_ton ELSE 0 END AS stock
             FROM BIEN_THE_SP bt JOIN SAN_PHAM sp ON sp.ma_san_pham=bt.ma_san_pham WHERE bt.ma_bien_the IN @ids
-            """, new { ids }).Cast<IDictionary<string, object?>>()
-            .Select(r => new CartLine(I(r,"ma_bien_the"),I(r,"ma_san_pham"),S(r,"ten_san_pham"),NS(r,"kich_co"),NS(r,"mau_sac"),NS(r,"hinh_anh"),
-                D(r,"gia_ban"),cart[I(r,"ma_bien_the")],I(r,"stock"))).OrderBy(l => l.Name).ToList();
+            """, new { ids }).Cast<IDictionary<string, object?>>().ToList();
+        if (rows.Count == 0) return [];
+
+        var prodIds = rows.Select(r => I(r, "ma_san_pham")).Distinct().ToArray();
+        var saleMap = c.Query("""
+            SELECT k.ma_san_pham, k.phan_tram_giam
+            FROM KM_THEO_SP k JOIN CTKM ct ON ct.ma_ctkm = k.ma_ctkm
+            WHERE k.ma_san_pham IN @prodIds AND ct.trang_thai = 'hoat_dong' AND NOW() BETWEEN ct.ngay_bat_dau AND ct.ngay_ket_thuc
+            ORDER BY k.phan_tram_giam DESC, k.ma_ctkm
+            """, new { prodIds }).Cast<IDictionary<string, object?>>()
+            .GroupBy(r => I(r, "ma_san_pham"))
+            .ToDictionary(g => g.Key, g => D(g.First(), "phan_tram_giam"));
+
+        return rows.Select(r =>
+        {
+            int prodId = I(r, "ma_san_pham");
+            decimal orig = D(r, "gia_ban");
+            decimal pct = saleMap.GetValueOrDefault(prodId);
+            decimal sale = CatalogCache.SalePrice(orig, pct);
+            return new CartLine(I(r, "ma_bien_the"), prodId, S(r, "ten_san_pham"), NS(r, "kich_co"), NS(r, "mau_sac"), NS(r, "hinh_anh"),
+                sale, cart[I(r, "ma_bien_the")], I(r, "stock"), orig, pct);
+        }).OrderBy(l => l.Name).ToList();
     }
 
     // Phương thức thanh toán mô phỏng từ PHUONG_THUC_THANH_TOAN (migration 003 tạo sẵn).
@@ -248,7 +356,7 @@ public class ShopStore(IConfiguration config, CartStore carts, CatalogCache cata
         string? needTier = NS(km, "hang_ap_dung");
         if (Catalog.IsBirthdayPromo(S(km, "ten_ctkm")) && !Catalog.IsBirthdayMonth(c.ExecuteScalar<DateTime?>("SELECT ngay_sinh FROM KHACH_HANG WHERE ma_khach_hang=@customerId", new { customerId }, tx), DateTime.Today))
             throw new OrderError("Mã sinh nhật chỉ dùng được trong tháng sinh của bạn. Vui lòng kiểm tra ngày sinh trong hồ sơ.");
-        if (needTier is { Length: > 0 } && needTier != tier) throw new OrderError($"Mã này chỉ áp dụng cho thành viên hạng {needTier}.");
+        if (!MemberTier.Satisfies(tier, needTier)) throw new OrderError($"Mã này áp dụng cho: {MemberTier.RequirementLabel(needTier)}.");
         bool newCustomerOnly = Catalog.IsNewCustomerPromo(S(km, "ten_ctkm"));
         if (newCustomerOnly && c.ExecuteScalar<int>("SELECT COUNT(*) FROM DON_HANG WHERE ma_khach_hang=@customerId AND trang_thai_don_hang <> 'da_huy'", new { customerId }, tx) > 0)
             throw new OrderError("Mã dành cho khách mới chỉ dùng được ở lần mua hàng đầu tiên.");
@@ -256,7 +364,11 @@ public class ShopStore(IConfiguration config, CartStore carts, CatalogCache cata
         int ctId = I(km, "ma_ctkm");
         int? perLimit = Catalog.VoucherUseLimit(newCustomerOnly, needTier) ?? NI(km, "gioi_han_khach_hang");
         if (perLimit is int per
-            && c.ExecuteScalar<int>("SELECT COUNT(*) FROM LUOT_SU_DUNG_KHUYEN_MAI WHERE ma_ctkm=@ctId AND ma_khach_hang=@customerId", new { ctId, customerId }, tx) >= per)
+            && c.ExecuteScalar<int>("""
+                SELECT COUNT(*) FROM LUOT_SU_DUNG_KHUYEN_MAI l
+                JOIN DON_HANG d ON d.ma_don_hang = l.ma_don_hang
+                WHERE l.ma_ctkm=@ctId AND l.ma_khach_hang=@customerId AND d.ma_ctkm = l.ma_ctkm
+                """, new { ctId, customerId }, tx) >= per)
             throw new OrderError($"Bạn đã dùng hết số lần cho phép của nhóm mã này (tối đa {per} lần).");
         decimal discount = Math.Round(subtotal * D(km, "phan_tram_giam") / 100, 0);
         if (ND(km, "gia_tri_giam_toi_da") is decimal max) discount = Math.Min(discount, max);
@@ -281,9 +393,11 @@ public class ShopStore(IConfiguration config, CartStore carts, CatalogCache cata
             FROM KM_THEO_DH d JOIN CTKM ct ON ct.ma_ctkm = d.ma_ctkm
             WHERE ct.trang_thai = 'hoat_dong' AND NOW() BETWEEN ct.ngay_bat_dau AND ct.ngay_ket_thuc
               AND (ct.so_luong_gioi_han IS NULL OR ct.so_luot_da_dung < ct.so_luong_gioi_han)
-              AND (ct.hang_ap_dung IS NULL OR ct.hang_ap_dung = @tier)
+              AND (ct.hang_ap_dung IS NULL OR ct.hang_ap_dung = @tier OR (ct.hang_ap_dung = 'bac' AND @tier = 'vang'))
               AND (ct.gioi_han_khach_hang IS NULL OR ct.gioi_han_khach_hang >
-                   (SELECT COUNT(*) FROM LUOT_SU_DUNG_KHUYEN_MAI l WHERE l.ma_ctkm = ct.ma_ctkm AND l.ma_khach_hang = @customerId))
+                   (SELECT COUNT(*) FROM LUOT_SU_DUNG_KHUYEN_MAI l
+                    JOIN DON_HANG dh ON dh.ma_don_hang = l.ma_don_hang
+                    WHERE l.ma_ctkm = ct.ma_ctkm AND l.ma_khach_hang = @customerId AND dh.ma_ctkm = l.ma_ctkm))
             ORDER BY d.muc_tien_don_hang{lockRow}
             """, new { tier, customerId }, tx).Cast<IDictionary<string, object?>>()
             .Select(r => new OrderPromo(I(r, "ma_ctkm"), S(r, "ten_ctkm"), D(r, "muc_tien_don_hang"), D(r, "phan_tram_giam"), ND(r, "gia_tri_giam_toi_da"))).ToList();
@@ -307,7 +421,7 @@ public class ShopStore(IConfiguration config, CartStore carts, CatalogCache cata
         return BestOf(OrderPromos(c, null, customerId), subtotal);
     }
 
-    // Gợi ý mua thêm ở giỏ hàng: tìm mức giảm gần nhất chưa đạt (cao hơn mức đang có), rồi chọn tối đa 4 sản phẩm còn hàng từ CatalogCache, ưu tiên món rẻ nhất đủ bù phần thiếu. Sản phẩm chỉ có một biến thể bán được thì thêm thẳng vào giỏ.
+    // Gợi ý mua thêm ở giỏ hàng: tìm mức giảm gần nhất chưa đạt (cao hơn mức đang có), rồi chọn tối đa 4 sản phẩm còn hàng từ CatalogCache (tính giá sau giảm KM_THEO_SP), ưu tiên món rẻ nhất đủ bù phần thiếu.
     public CartUpsell? OrderUpsell(int customerId, List<CartLine> lines, decimal subtotal)
     {
         using var c = Open();
@@ -317,9 +431,15 @@ public class ShopStore(IConfiguration config, CartStore carts, CatalogCache cata
         if (next == null) return null;
         decimal missing = next.Threshold - subtotal;
         var inCart = lines.Select(l => l.ProductId).ToHashSet();
-        var items = catalog.Get().Products.Where(p => !inCart.Contains(p.Id)).Select(p => (Product: p, Sellable: p.Variants.Where(v => v.Visible && v.Stock > 0).ToList()))
+        var snap = catalog.Get();
+        var items = snap.Products.Where(p => !inCart.Contains(p.Id)).Select(p => (Product: p, Sellable: p.Variants.Where(v => v.Visible && v.Stock > 0).ToList()))
             .Where(x => x.Sellable.Count > 0)
-            .Select(x => new UpsellItem(x.Product.Id, x.Product.Name, x.Product.Variants.FirstOrDefault(v => v.Image != null)?.Image, x.Sellable.Min(v => v.Price), x.Sellable.Count == 1 ? x.Sellable[0].Id : null))
+            .Select(x =>
+            {
+                decimal pct = snap.ActivePromo(x.Product.Id)?.Percent ?? 0m;
+                decimal price = CatalogCache.SalePrice(x.Sellable.Min(v => v.Price), pct);
+                return new UpsellItem(x.Product.Id, x.Product.Name, x.Product.Variants.FirstOrDefault(v => v.Image != null)?.Image, price, x.Sellable.Count == 1 ? x.Sellable[0].Id : null);
+            })
             .ToList();
         var chosen = items.Where(i => i.Price >= missing).OrderBy(i => i.Price).Concat(items.Where(i => i.Price < missing).OrderByDescending(i => i.Price)).Take(4).ToList();
         return new CartUpsell(next.Name, missing, next.Percent, PromoDiscount(next, next.Threshold), chosen);
@@ -405,50 +525,86 @@ public class ShopStore(IConfiguration config, CartStore carts, CatalogCache cata
             throw new OrderError("Số điện thoại cần gồm 10 chữ số, bắt đầu bằng 0.");
         if (c.ExecuteScalar<int>("SELECT COUNT(*) FROM PHUONG_THUC_THANH_TOAN WHERE ma_phuong_thuc_thanh_toan=@payMethod AND trang_thai='hoat_dong'", new { payMethod }, tx) != 1)
             throw new OrderError("Phương thức thanh toán không hợp lệ hoặc đã ngừng hoạt động.");
-        decimal subtotal = 0;
-        var priced = new List<(int Variant,int Qty,decimal Price)>();
+        var lockedVariants = new List<(int Variant, int ProductId, int Qty, decimal OrigPrice)>();
         foreach (var (variant, qty) in cart.OrderBy(k => k.Key))
         {
             var row = c.Query("""
-                SELECT bt.gia_ban,bt.so_luong_ton,sp.ten_san_pham
+                SELECT bt.ma_san_pham, bt.gia_ban, bt.so_luong_ton, sp.ten_san_pham
                 FROM BIEN_THE_SP bt JOIN SAN_PHAM sp ON sp.ma_san_pham=bt.ma_san_pham
                 WHERE bt.ma_bien_the=@variant AND bt.trang_thai='hien' AND sp.trang_thai='hien' FOR UPDATE
-                """, new { variant },tx).Cast<IDictionary<string, object?>>().FirstOrDefault()
+                """, new { variant }, tx).Cast<IDictionary<string, object?>>().FirstOrDefault()
                 ?? throw new OrderError("Có sản phẩm trong giỏ không còn bán, vui lòng kiểm tra lại giỏ hàng.");
-            if (qty > I(row,"so_luong_ton")) throw new OrderError($"{S(row,"ten_san_pham")} không đủ tồn kho.");
-            decimal price = D(row,"gia_ban");
-            priced.Add((variant,qty,price));
-            subtotal += qty * price;
+            if (qty > I(row, "so_luong_ton")) throw new OrderError($"{S(row, "ten_san_pham")} không đủ tồn kho.");
+            lockedVariants.Add((variant, I(row, "ma_san_pham"), qty, D(row, "gia_ban")));
         }
-        int? ctkm = null; decimal discount = 0;
+
+        // Tầng 1: Khuyến mãi trực tiếp theo sản phẩm (KM_THEO_SP đang hiệu lực, chọn % cao nhất).
+        var prodIds = lockedVariants.Select(x => x.ProductId).Distinct().ToArray();
+        var prodPromos = prodIds.Length == 0
+            ? new Dictionary<int, (int CtkmId, decimal Percent)>()
+            : c.Query("""
+                SELECT k.ma_san_pham, k.ma_ctkm, k.phan_tram_giam
+                FROM KM_THEO_SP k JOIN CTKM ct ON ct.ma_ctkm = k.ma_ctkm
+                WHERE k.ma_san_pham IN @prodIds AND ct.trang_thai = 'hoat_dong' AND NOW() BETWEEN ct.ngay_bat_dau AND ct.ngay_ket_thuc
+                ORDER BY k.phan_tram_giam DESC, k.ma_ctkm
+                """, new { prodIds }, tx).Cast<IDictionary<string, object?>>()
+                .GroupBy(r => I(r, "ma_san_pham"))
+                .ToDictionary(g => g.Key, g => (CtkmId: I(g.First(), "ma_ctkm"), Percent: D(g.First(), "phan_tram_giam")));
+
+        decimal grossSubtotal = 0, afterProductSubtotal = 0, totalProductDiscount = 0;
+        var priced = new List<(int Variant, int Qty, decimal OrigPrice, decimal LineDiscount, decimal LineAmount)>();
+        var discountByCtkm = new Dictionary<int, decimal>();
+        foreach (var (variant, productId, qty, origPrice) in lockedVariants)
+        {
+            var hasPromo = prodPromos.TryGetValue(productId, out var pp);
+            decimal saleUnit = hasPromo ? CatalogCache.SalePrice(origPrice, pp.Percent) : origPrice;
+            decimal lineDiscount = Math.Max(0m, origPrice - saleUnit) * qty;
+            decimal lineAmount = saleUnit * qty;
+            grossSubtotal += origPrice * qty;
+            afterProductSubtotal += lineAmount;
+            totalProductDiscount += lineDiscount;
+            priced.Add((variant, qty, origPrice, lineDiscount, lineAmount));
+            if (hasPromo && lineDiscount > 0)
+                discountByCtkm[pp.CtkmId] = discountByCtkm.GetValueOrDefault(pp.CtkmId) + lineDiscount;
+        }
+
+        // Tầng 2: Trên tổng tiền hàng sau giảm SP, áp Voucher hoặc Mức tiền hóa đơn (không cộng dồn hai loại cấp đơn).
+        int? orderCtkm = null; decimal orderDiscount = 0;
         if (!string.IsNullOrWhiteSpace(voucher))
         {
-            var promotion = ApplyVoucher(c,tx,voucher.Trim(),customerId,subtotal);
-            ctkm = promotion.CtkmId; discount = Math.Clamp(promotion.Discount,0,subtotal);
+            var promotion = ApplyVoucher(c, tx, voucher.Trim(), customerId, afterProductSubtotal);
+            orderCtkm = promotion.CtkmId; orderDiscount = Math.Clamp(promotion.Discount, 0, afterProductSubtotal);
         }
-        else if (orderPromo && BestOf(OrderPromos(c,tx,customerId),subtotal) is { } auto)
+        else if (orderPromo && BestOf(OrderPromos(c, tx, customerId), afterProductSubtotal) is { } auto)
         {
-            ctkm = auto.CtkmId; discount = Math.Clamp(auto.Discount,0,subtotal);
+            orderCtkm = auto.CtkmId; orderDiscount = Math.Clamp(auto.Discount, 0, afterProductSubtotal);
         }
-        decimal ship = ShippingFor(subtotal), total = Math.Max(0,subtotal-discount)+ship;
+        if (orderCtkm is int usedOrderCtkm && orderDiscount > 0)
+            discountByCtkm[usedOrderCtkm] = discountByCtkm.GetValueOrDefault(usedOrderCtkm) + orderDiscount;
+
+        decimal totalDiscount = totalProductDiscount + orderDiscount;
+        decimal ship = ShippingFor(afterProductSubtotal), total = Math.Max(0, afterProductSubtotal - orderDiscount) + ship;
         int order = c.ExecuteScalar<int>("""
             INSERT INTO DON_HANG(ma_khach_hang,ma_nhan_vien,ngay_dat,ten_nguoi_nhan,sdt_nguoi_nhan,dia_chi_giao_hang,ma_ctkm,
                 tam_tinh,tong_tien_giam_gia,tong_thanh_toan,ma_phuong_thuc_thanh_toan,trang_thai_thanh_toan,trang_thai_don_hang)
-            VALUES (@customerId,NULL,NOW(),@name,@phone,@address,@ctkm,@subtotal,@discount,@total,@payMethod,'chua_thanh_toan','cho_xac_nhan');
+            VALUES (@customerId,NULL,NOW(),@name,@phone,@address,@orderCtkm,@grossSubtotal,@totalDiscount,@total,@payMethod,'chua_thanh_toan','cho_xac_nhan');
             SELECT LAST_INSERT_ID();
-            """,new { customerId,name=to.Name.Trim(),phone=to.Phone.Trim(),address=to.Address.Trim(),ctkm,subtotal,discount,total,payMethod },tx);
-        foreach(var (variant,qty,price) in priced)
+            """, new { customerId, name = to.Name.Trim(), phone = to.Phone.Trim(), address = to.Address.Trim(), orderCtkm, grossSubtotal, totalDiscount, total, payMethod }, tx);
+        foreach (var (variant, qty, origPrice, lineDiscount, lineAmount) in priced)
         {
-            c.Execute("UPDATE BIEN_THE_SP SET so_luong_ton=so_luong_ton-@qty WHERE ma_bien_the=@variant",new {qty,variant},tx);
-            c.Execute("INSERT INTO CHI_TIET_DON_HANG(ma_don_hang,ma_bien_the,so_luong,don_gia,giam_gia,thanh_tien) VALUES (@order,@variant,@qty,@price,0,@amount)",
-                new {order,variant,qty,price,amount=qty*price},tx);
+            c.Execute("UPDATE BIEN_THE_SP SET so_luong_ton=so_luong_ton-@qty WHERE ma_bien_the=@variant", new { qty, variant }, tx);
+            c.Execute("INSERT INTO CHI_TIET_DON_HANG(ma_don_hang,ma_bien_the,so_luong,don_gia,giam_gia,thanh_tien) VALUES (@order,@variant,@qty,@origPrice,@lineDiscount,@lineAmount)",
+                new { order, variant, qty, origPrice, lineDiscount, lineAmount }, tx);
         }
-        c.Execute("INSERT INTO VAN_CHUYEN(ma_don_hang,ma_nhan_vien,ten_don_vi_van_chuyen,ma_van_don,phi_van_chuyen,trang_thai) VALUES (@order,NULL,'Giao hàng tiêu chuẩn',NULL,@ship,'cho_lay_hang')",new {order,ship},tx);
-        if (ctkm is not null)
+        c.Execute("INSERT INTO VAN_CHUYEN(ma_don_hang,ma_nhan_vien,ten_don_vi_van_chuyen,ma_van_don,phi_van_chuyen,trang_thai) VALUES (@order,NULL,'Giao hàng tiêu chuẩn',NULL,@ship,'cho_lay_hang')", new { order, ship }, tx);
+        foreach (var (ctkmId, amt) in discountByCtkm.OrderBy(x => x.Key))
         {
-            c.Execute("INSERT INTO LUOT_SU_DUNG_KHUYEN_MAI(ma_ctkm,ma_khach_hang,ma_don_hang,so_tien_giam,ngay_su_dung) VALUES (@ctkm,@customerId,@order,@discount,NOW())",new {ctkm,customerId,order,discount},tx);
-            c.Execute("UPDATE CTKM SET so_luot_da_dung=so_luot_da_dung+1 WHERE ma_ctkm=@ctkm",new {ctkm},tx);
+            if (amt <= 0) continue;
+            c.Execute("INSERT INTO LUOT_SU_DUNG_KHUYEN_MAI(ma_ctkm,ma_khach_hang,ma_don_hang,so_tien_giam,ngay_su_dung) VALUES (@ctkmId,@customerId,@order,@amt,NOW())",
+                new { ctkmId, customerId, order, amt }, tx);
         }
+        if (orderCtkm is int ctkmToCount)
+            c.Execute("UPDATE CTKM SET so_luot_da_dung=so_luot_da_dung+1 WHERE ma_ctkm=@ctkmToCount", new { ctkmToCount }, tx);
         if(c.ExecuteScalar<int>("SELECT COUNT(*) FROM SO_DIA_CHI WHERE ma_khach_hang=@customerId",new {customerId},tx)==0)
             c.Execute("INSERT INTO SO_DIA_CHI(ma_khach_hang,ten_nguoi_nhan,sdt_nguoi_nhan,dia_chi_chi_tiet,la_mac_dinh) VALUES (@customerId,@name,@phone,@address,1)",
                 new {customerId,name=to.Name.Trim(),phone=to.Phone.Trim(),address=to.Address.Trim()},tx);
@@ -522,12 +678,18 @@ public class ShopStore(IConfiguration config, CartStore carts, CatalogCache cata
         return null;
     }
 
-    // Đơn bị hủy: hoàn lại voucher đã áp dụng (xóa lượt dùng của đơn, trả lại lượt dùng chung của chương trình) để khách dùng lại ở lần mua sau.
+    // Đơn bị hủy: hoàn lại lượt dùng voucher / mức đơn đã áp dụng (l.ma_ctkm = d.ma_ctkm) và xóa lượt dùng của đơn.
     static void RefundVoucher(MySqlConnection c, MySqlTransaction tx, int orderId)
     {
         c.Execute("""
-            UPDATE CTKM ct JOIN (SELECT ma_ctkm, COUNT(*) AS n FROM LUOT_SU_DUNG_KHUYEN_MAI WHERE ma_don_hang = @orderId GROUP BY ma_ctkm) l ON l.ma_ctkm = ct.ma_ctkm
-            SET ct.so_luot_da_dung = GREATEST(ct.so_luot_da_dung - l.n, 0)
+            UPDATE CTKM ct JOIN (
+                SELECT l.ma_ctkm, COUNT(*) AS n
+                FROM LUOT_SU_DUNG_KHUYEN_MAI l
+                JOIN DON_HANG d ON d.ma_don_hang = l.ma_don_hang
+                WHERE l.ma_don_hang = @orderId AND d.ma_ctkm = l.ma_ctkm
+                GROUP BY l.ma_ctkm
+            ) u ON u.ma_ctkm = ct.ma_ctkm
+            SET ct.so_luot_da_dung = GREATEST(ct.so_luot_da_dung - u.n, 0)
             """, new { orderId }, tx);
         c.Execute("DELETE FROM LUOT_SU_DUNG_KHUYEN_MAI WHERE ma_don_hang = @orderId", new { orderId }, tx);
     }
@@ -540,9 +702,15 @@ public class ShopStore(IConfiguration config, CartStore carts, CatalogCache cata
         public int Id { get; set; }
     }
 
-    // Đổi một dòng truy vấn thành ShopProduct.
-    static ShopProduct ToProduct(IDictionary<string, object?> r) =>
-        new(I(r, "ma_san_pham"), S(r, "ten_san_pham"), S(r, "ten_loai"), S(r, "don_vi_tinh"), NS(r, "mo_ta"), NS(r, "hinh_anh"), ND(r, "gia_min"), ND(r, "gia_max"), I(r, "ton"));
+    // Đổi một dòng truy vấn thành ShopProduct (áp % giảm giá theo sản phẩm nếu có).
+    static ShopProduct ToProduct(IDictionary<string, object?> r, decimal salePercent = 0m)
+    {
+        decimal? origMin = ND(r, "gia_min"), origMax = ND(r, "gia_max");
+        decimal? min = origMin is decimal m1 ? CatalogCache.SalePrice(m1, salePercent) : null;
+        decimal? max = origMax is decimal m2 ? CatalogCache.SalePrice(m2, salePercent) : null;
+        return new(I(r, "ma_san_pham"), S(r, "ten_san_pham"), S(r, "ten_loai"), S(r, "don_vi_tinh"), NS(r, "mo_ta"), NS(r, "hinh_anh"),
+            min, max, I(r, "ton"), origMin, origMax, salePercent);
+    }
 
     // Kiểm tra giá trị CSDL là null.
     static bool IsNull(object? v) => v is null or DBNull;

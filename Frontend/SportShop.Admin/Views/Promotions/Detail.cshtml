@@ -1,63 +1,8 @@
 @model PromotionDetailVm
-@using SportShop.Admin.Controllers
 @{
-    var M = Model.Promotion;
-    ViewData["Title"] = M.Name;
-    var orders = Model.Orders;
-    var campaigns = Model.Campaigns;
+    ViewData["Title"] = Model.Promotion.Name;
 }
-<a class="back" asp-action="Index">@Icons.Svg("arrow-left", 16) Khuyến mãi &amp; Marketing</a>
-<div class="page-head">
-    <div>
-        <div class="eyebrow">CHƯƠNG TRÌNH KHUYẾN MÃI</div>
-        <h1 class="page-title">@M.Name</h1>
-        <p class="page-sub">@Fmt.Cell(PromotionsController.StatusOf(M))</p>
-    </div>
-    <div class="head-actions">
-        <button type="button" class="btn-outline" data-crud="edit" data-entity="promotion" data-id="@M.Id">@Icons.Svg("pencil", 18) Chỉnh sửa</button>
-    </div>
+<a class="back" asp-action="Index" asp-route-id="@Model.Promotion.Id">@Icons.Svg("arrow-left", 16) Khuyến mãi &amp; Marketing</a>
+<div class="promo-detail-standalone">
+    <partial name="_DetailPane" model="Model" />
 </div>
-
-<div class="grid2">
-    <section class="card pad">
-        <h3 class="card-h">Thông tin chương trình</h3>
-        <dl class="kv">
-            <dt>Loại</dt><dd>@M.Type</dd>
-            <dt>Mức giảm</dt><dd>@M.Discount</dd>
-            <dt>Bắt đầu</dt><dd>@Fmt.DateTimeDot(M.Start)</dd>
-            <dt>Kết thúc</dt><dd>@Fmt.DateTimeDot(M.End)</dd>
-            <dt>Trạng thái</dt><dd>@Fmt.Cell(PromotionsController.StatusOf(M))</dd>
-        </dl>
-    </section>
-    <section class="card pad">
-        <h3 class="card-h">Hiệu quả</h3>
-        <dl class="kv">
-            <dt>Lượt sử dụng</dt><dd>@M.Uses</dd>
-            <dt>Đơn áp dụng</dt><dd>@orders.Count</dd>
-            <dt>Tổng tiền giảm</dt><dd>@Fmt.Money(orders.Sum(o => o.Discount))</dd>
-            <dt>Chiến dịch gắn kèm</dt><dd>@(campaigns.Count == 0 ? "-" : string.Join(", ", campaigns.Select(c => c.Title)))</dd>
-        </dl>
-    </section>
-</div>
-
-<section class="card">
-    <div class="card-title">Đơn hàng đã áp dụng</div>
-    @if (orders.Count == 0)
-    {
-        <div class="empty">Chưa có đơn hàng nào áp dụng chương trình này</div>
-    }
-    else
-    {
-        <div class="table-wrap">
-            <table class="tbl">
-                <thead><tr><th>Mã đơn</th><th>Khách hàng</th><th>Ngày đặt</th><th class="r">Giảm giá</th><th class="r">Tổng tiền</th></tr></thead>
-                <tbody>
-                    @foreach (var o in orders)
-                    {
-                        <tr><td><a class="code" asp-controller="Orders" asp-action="Detail" asp-route-id="@o.Code">@o.Code</a></td><td>@Model.CustomerNames[o.CustomerId]</td><td>@Fmt.DateTimeDot(o.Date)</td><td class="r">-@Fmt.Money(o.Discount)</td><td class="r">@Fmt.Money(o.Total)</td></tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    }
-</section>

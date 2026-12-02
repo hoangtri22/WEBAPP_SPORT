@@ -2,14 +2,18 @@ using SportShop.Mobile.ViewModels;
 
 namespace SportShop.Mobile;
 
-// Trang khuyến mãi, dùng PromotionsViewModel.
+// Trang khuyến mãi, hiển thị đầy đủ 3 nhóm ưu đãi (Voucher, Mức hóa đơn, Sản phẩm giảm trực tiếp).
 public partial class PromotionsPage : ContentPage
 {
+    private readonly IServiceProvider _services;
     private readonly PromotionsViewModel _vm;
-    // Gắn PromotionsViewModel vào trang.
-    public PromotionsPage(PromotionsViewModel vm)
+    private bool _navigating;
+
+    // Gắn IServiceProvider và PromotionsViewModel vào trang.
+    public PromotionsPage(IServiceProvider services, PromotionsViewModel vm)
     {
         InitializeComponent();
+        _services = services;
         BindingContext = _vm = vm;
     }
 
@@ -32,5 +36,19 @@ public partial class PromotionsPage : ContentPage
             await DisplayAlertAsync("Đã sao chép", $"Mã {card.Code} đã được sao chép.", "Đóng");
         }
         catch (Exception) { await DisplayAlertAsync("Mã khuyến mãi", card.Code, "Đóng"); }
+    }
+
+    // Mở chi tiết sản phẩm giảm trực tiếp.
+    private async void OnProductTapped(object? sender, TappedEventArgs e)
+    {
+        if (_navigating || e.Parameter is not int productId) return;
+        _navigating = true;
+        try
+        {
+            var page = _services.GetRequiredService<ProductDetailPage>();
+            await Navigation.PushAsync(page);
+            await page.LoadAsync(productId);
+        }
+        finally { _navigating = false; }
     }
 }

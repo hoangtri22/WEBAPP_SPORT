@@ -80,7 +80,8 @@ public sealed class MySqlCatalogTests
             new(Sizes: ["M", "L"]),
             new(Colors: ["Đen", "Xanh"]),
             new(MinPrice: 0m, MaxPrice: 9999999999.99m, Sizes: ["M", "L"], Colors: ["Đen", "Xanh"]),
-            new(CategoryId: sample.CategoryId, Q: sample.Name, MinPrice: variant.Price, MaxPrice: variant.Price,
+            new(CategoryId: sample.CategoryId, Q: sample.Name,
+                MinPrice: raw.EffectivePrice(sample.Id, variant.Price), MaxPrice: raw.EffectivePrice(sample.Id, variant.Price),
                 Sizes: [variant.Size!], Colors: [variant.Color!]),
             new(Sizes: ["__no_size__"], Colors: ["__no_color__"])
         ];
@@ -92,8 +93,8 @@ public sealed class MySqlCatalogTests
                 (search.CategoryId is null || product.CategoryId == search.CategoryId)
                 && (search.Q is null || product.Name == search.Q)
                 && raw.VisibleVariants(product.Id).Any(value => (!inStockOnly || value.Stock > 0)
-                    && (search.MinPrice is null || value.Price >= search.MinPrice)
-                    && (search.MaxPrice is null || value.Price <= search.MaxPrice)
+                    && (search.MinPrice is null || raw.EffectivePrice(product.Id, value.Price) >= search.MinPrice)
+                    && (search.MaxPrice is null || raw.EffectivePrice(product.Id, value.Price) <= search.MaxPrice)
                     && (search.Sizes is null || search.Sizes.Contains(value.Size?.Trim(), StringComparer.OrdinalIgnoreCase))
                     && (search.Colors is null || search.Colors.Contains(value.Color?.Trim(), StringComparer.OrdinalIgnoreCase))));
             var ordered = sort switch
@@ -248,7 +249,7 @@ public sealed class MySqlCatalogTests
             {
                 var expected = expectedVariants.Single(item => item.Id == variant.Id);
                 Assert.Equal(expected.Stock, variant.Stock);
-                Assert.Equal(expected.Price, variant.Price);
+                Assert.Equal(raw.EffectivePrice(expectedProduct.Id, expected.Price), variant.Price);
                 Assert.Equal(expected.ImagePath, variant.ImagePath);
             }
         }
@@ -396,6 +397,7 @@ public sealed class MySqlCatalogTests
                    so_luong_gioi_han AS `Limit`, so_luot_da_dung AS Used,
                    hang_ap_dung AS RequiredTier, gioi_han_khach_hang AS PerCustomerLimit FROM CTKM;
             SELECT ma_ctkm AS PromotionId, ma_voucher AS Code, phan_tram_giam AS Percent FROM KM_THEO_VOUCHER;
+            SELECT ma_ctkm AS PromotionId, ma_san_pham AS ProductId, phan_tram_giam AS Percent FROM KM_THEO_SP;
             SELECT ma_so_thich AS Id, ten_so_thich AS Name FROM SO_THICH;
             SELECT ma_phuong_thuc_thanh_toan AS Id, ten_phuong_thuc_thanh_toan AS Name,
                    trang_thai AS Status FROM PHUONG_THUC_THANH_TOAN;
@@ -403,8 +405,8 @@ public sealed class MySqlCatalogTests
         return new RawCatalog(
             (await rows.ReadAsync<CategoryRaw>()).ToArray(), (await rows.ReadAsync<ProductRaw>()).ToArray(),
             (await rows.ReadAsync<VariantRaw>()).ToArray(), (await rows.ReadAsync<PromotionRaw>()).ToArray(),
-            (await rows.ReadAsync<VoucherRaw>()).ToArray(), (await rows.ReadAsync<NamedRaw>()).ToArray(),
-            (await rows.ReadAsync<PaymentRaw>()).ToArray());
+            (await rows.ReadAsync<VoucherRaw>()).ToArray(), (await rows.ReadAsync<ProductPromoRaw>()).ToArray(),
+            (await rows.ReadAsync<NamedRaw>()).ToArray(), (await rows.ReadAsync<PaymentRaw>()).ToArray());
     }
 
     // Tạo MySqlCatalogReader với cấu hình test.
@@ -451,20 +453,30 @@ public sealed class MySqlCatalogTests
 
     // Dữ liệu gốc đọc trực tiếp từ CSDL.
     private sealed record RawCatalog(CategoryRaw[] Categories, ProductRaw[] Products, VariantRaw[] Variants,
-        PromotionRaw[] Promotions, VoucherRaw[] Vouchers, NamedRaw[] Interests, PaymentRaw[] Payments)
+        PromotionRaw[] Promotions, VoucherRaw[] Vouchers, ProductPromoRaw[] ProductPromos, NamedRaw[] Interests, PaymentRaw[] Payments)
     {
+        private static readonly DateTime FrozenLocalNow = new(2026, 10, 15, 10, 0, 0, DateTimeKind.Unspecified);
         public int[] RowCounts => [Categories.Length, Products.Length, Variants.Length, Promotions.Length,
-            Vouchers.Length, Interests.Length, Payments.Length];
+            Vouchers.Length, ProductPromos.Length, Interests.Length, Payments.Length];
         // Lọc sản phẩm công khai.
         public IEnumerable<ProductRaw> PublicProducts(bool inStockOnly) => Products.Where(product =>
             product.Status == "hien" && Categories.Any(category => category.Id == product.CategoryId && category.Name != "[Đã xóa]")
             && (!inStockOnly || VisibleVariants(product.Id).Any(variant => variant.Stock > 0)));
         // Lọc biến thể đang hiện của sản phẩm.
         public IEnumerable<VariantRaw> VisibleVariants(int productId) => Variants.Where(variant => variant.ProductId == productId && variant.Status == "hien");
-        // Giá nhỏ nhất của các biến thể đang hiện.
-        public decimal? MinPrice(int productId) => VisibleVariants(productId).Select(variant => (decimal?)variant.Price).Min();
-        // Giá lớn nhất của các biến thể đang hiện.
-        public decimal? MaxPrice(int productId) => VisibleVariants(productId).Select(variant => (decimal?)variant.Price).Max();
+        // Giá bán sau giảm KM_THEO_SP đang hiệu lực tại FrozenLocalNow.
+        public decimal EffectivePrice(int productId, decimal rawPrice)
+        {
+            var activeIds = Promotions.Where(p => p.Status == "hoat_dong" && p.StartsAt <= FrozenLocalNow && p.EndsAt >= FrozenLocalNow)
+                .Select(p => p.Id).ToHashSet();
+            var pct = ProductPromos.Where(k => k.ProductId == productId && activeIds.Contains(k.PromotionId))
+                .Select(k => k.Percent).DefaultIfEmpty(0m).Max();
+            return pct > 0 ? Math.Max(0m, rawPrice - Math.Round(rawPrice * pct / 100m, 0, MidpointRounding.AwayFromZero)) : rawPrice;
+        }
+        // Giá nhỏ nhất của các biến thể đang hiện (đã áp dụng KM_THEO_SP).
+        public decimal? MinPrice(int productId) => VisibleVariants(productId).Select(variant => (decimal?)EffectivePrice(productId, variant.Price)).Min();
+        // Giá lớn nhất của các biến thể đang hiện (đã áp dụng KM_THEO_SP).
+        public decimal? MaxPrice(int productId) => VisibleVariants(productId).Select(variant => (decimal?)EffectivePrice(productId, variant.Price)).Max();
     }
 
     // Dòng danh mục đọc bằng Dapper.
@@ -479,6 +491,8 @@ public sealed class MySqlCatalogTests
     private sealed class PromotionRaw { public int Id { get; set; } public string Type { get; set; } = ""; public string Status { get; set; } = ""; public DateTime StartsAt { get; set; } public DateTime EndsAt { get; set; } public int? Limit { get; set; } public int Used { get; set; } public string? RequiredTier { get; set; } public int? PerCustomerLimit { get; set; } }
     // Dòng voucher đọc bằng Dapper.
     private sealed class VoucherRaw { public int PromotionId { get; set; } public string Code { get; set; } = ""; public decimal Percent { get; set; } }
+    // Dòng khuyến mãi theo sản phẩm đọc bằng Dapper.
+    private sealed class ProductPromoRaw { public int PromotionId { get; set; } public int ProductId { get; set; } public decimal Percent { get; set; } }
     // Dòng phương thức thanh toán đọc bằng Dapper.
     private sealed class PaymentRaw { public int Id { get; set; } public string Name { get; set; } = ""; public string Status { get; set; } = ""; }
 }

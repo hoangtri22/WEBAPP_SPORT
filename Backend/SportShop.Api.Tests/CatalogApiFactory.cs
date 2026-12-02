@@ -120,6 +120,19 @@ internal sealed class FakeCatalogReader : ICatalogReader
                 new DateTime(2026, 10, 1), new DateTime(2026, 10, 31, 23, 59, 59))]);
     }
 
+    // Trả danh sách chiến dịch khuyến mãi hợp nhất giả.
+    public Task<IReadOnlyList<CatalogPromotionCampaign>> PromotionCampaignsAsync(CancellationToken cancellationToken)
+    {
+        ThrowIfFailed();
+        var start = new DateTime(2026, 10, 1);
+        var end = new DateTime(2026, 10, 31, 23, 59, 59);
+        return Task.FromResult<IReadOnlyList<CatalogPromotionCampaign>>(
+            [new(3, "Ưu đãi thể thao", start, end, 50000m, null, 1, 9,
+                [new(3, "SPORT5", "Ưu đãi thể thao", 5m, 50000m, null, 1, start, end)],
+                [new(1000000m, 8m)],
+                [Product])]);
+    }
+
     // Trả sở thích giả.
     public Task<IReadOnlyList<InterestDto>> InterestsAsync(CancellationToken cancellationToken)
     {

@@ -6,57 +6,50 @@ namespace SportShop.Admin.Controllers;
 // Quản lý khuyến mãi và chiến dịch; đọc qua ShopData, ghi qua ShopCommands.
 public class PromotionsController(ShopData db, ShopCommands cmd) : Controller
 {
-    // Bộ lọc "Tìm kiếm nâng cao" của bảng khuyến mãi: hình thức (cột 1), tình trạng (cột 4), hạng áp dụng (đọc từ mức giảm) và ngày kết thúc (data-f).
-    static readonly FilterSpec PromotionFilter = new()
-    {
-        Id = "promotions", Noun = "chương trình",
-        Fields =
-        [
-            new("type", "Hình thức", "select", Col: 1),
-            new("status", "Tình trạng", "select", Col: 4),
-            new("tier", "Áp dụng cho", "select", Data: "tier"),
-            new("end", "Ngày kết thúc", "date", Data: "end"),
-        ],
-        Quick = [new("Đang chạy", "status", "eq", "Đang diễn ra"), new("Sắp diễn ra", "status", "eq", "Sắp diễn ra")],
-    };
-
-    // Khuyến mãi & marketing: chương trình khuyến mãi (ShopData.Promotions, chương trình đã ngừng tách sang bảng riêng có nút Khôi phục) và chiến dịch thông báo (ShopData.Campaigns).
-    public IActionResult Index()
+    // Giao diện Khuyến mãi & Marketing: bên trái là danh sách CTKM & tình trạng phát hành, bên phải là chi tiết đầy đủ 3 nhóm ưu đãi (SP, mức đơn, voucher); bên dưới là bảng Chiến dịch thông báo.
+    public IActionResult Index(int? id = null, string? status = null, string? q = null)
     {
         ViewBag.Menu = "promotions";
-        var promos = db.Promotions.Where(p => p.Status != "ngung").Select(p => new Row(
-        [
-            p.Name, p.Type, $"{p.Start:dd/MM} – {p.End:dd/MM/yyyy}", p.Discount, StatusOf(p)
-        ], Url.Action(nameof(Detail), new { id = p.Id }), p.Id, null,
-            new() { ["tier"] = System.Text.RegularExpressions.Regex.Match(p.Discount, @"hạng (\p{L}+)") is { Success: true } m ? "Hạng " + m.Groups[1].Value : "Mọi hạng", ["end"] = p.End.ToString("yyyy-MM-dd") })).ToList();
-        var stopped = db.Promotions.Where(p => p.Status == "ngung").Select(p => new Row(
-            [p.Name, p.Type, $"{p.Start:dd/MM} – {p.End:dd/MM/yyyy}", p.Discount, StatusOf(p)], Url.Action(nameof(Detail), new { id = p.Id }), p.Id)).ToList();
+        var promos = db.Promotions;
+        var selected = (id.HasValue ? promos.FirstOrDefault(p => p.Id == id.Value) : null)
+            ?? promos.FirstOrDefault(p => StatusKey(p) == "dang_dien_ra")
+            ?? promos.FirstOrDefault();
+        var detail = selected == null ? null : BuildDetailVm(selected);
 
         var campaigns = db.Campaigns.Select(c => new Row(
-            [c.Title, c.Channel, c.Group, c.Promotion, c.Creator, c.Sent ? "[g]Đã gửi" : "[x]Nháp"], Url.Action(nameof(CampaignDetail), new { id = c.Id }), c.Id)).ToList();
+            [c.Title, c.Channel, c.Group, c.Promotion, c.Creator, c.Sent ? "[g]Đã gửi" : "[x]Nháp"],
+            Url.Action(nameof(CampaignDetail), new { id = c.Id }), c.Id)).ToList();
 
-        return View("~/Views/Shared/Table.cshtml", new TablePage
+        var campaignSection = new TableSection
         {
-            Title = "Khuyến mãi & Marketing",
-            Subtitle = "Tạo và theo dõi các chiến dịch ưu đãi",
-            Sections =
-            [
-                new() { Columns = ["Chương trình", "Loại", "Thời gian áp dụng", "Mức giảm", "Trạng thái"], Rows = promos, Filter = PromotionFilter, AddLabel = "Thêm mới", ShowActions = true, Entity = "promotion" },
-                new() { Heading = "Chương trình đã ngừng", Columns = ["Chương trình", "Loại", "Thời gian áp dụng", "Mức giảm", "Trạng thái"], Rows = stopped, ShowActions = true, Toolbar = false, Entity = "promotion", CanEdit = false, CanDelete = false, RestoreAction = "restore_promotion" },
-                new() { Heading = "Chiến dịch thông báo", Columns = ["Tiêu đề", "Kênh gửi", "Nhóm khách", "Khuyến mãi gắn kèm", "Người tạo", "Trạng thái"], Rows = campaigns, AddLabel = "Tạo chiến dịch", ShowActions = true, Toolbar = false, Entity = "campaign" },
-            ]
-        });
+            Heading = "Chiến dịch thông báo",
+            Columns = ["Tiêu đề", "Kênh gửi", "Nhóm khách", "Khuyến mãi gắn kèm", "Người tạo", "Trạng thái"],
+            Rows = campaigns,
+            AddLabel = "Tạo chiến dịch",
+            ShowActions = true,
+            Toolbar = false,
+            Entity = "campaign",
+        };
+
+        return View(new PromotionsIndexVm(promos, selected, detail, campaignSection, status ?? "", q ?? ""));
     }
 
-    // Chi tiết chương trình khuyến mãi (Views/Promotions/Detail.cshtml) từ ShopData.Promotions, kèm các đơn hàng đã áp dụng trong ShopData.Orders.
+    // Trả HTML khung chi tiết bên phải để chuyển nhanh giữa các CTKM mà không cần tải lại cả trang.
+    [HttpGet]
+    public IActionResult DetailPane(int id)
+    {
+        var p = db.Promotions.FirstOrDefault(x => x.Id == id);
+        if (p == null) return NotFound();
+        return PartialView("_DetailPane", BuildDetailVm(p));
+    }
+
+    // Chi tiết độc lập một chương trình khuyến mãi (Views/Promotions/Detail.cshtml) từ ShopData.Promotions.
     public IActionResult Detail(int id)
     {
         ViewBag.Menu = "promotions";
         var p = db.Promotions.FirstOrDefault(x => x.Id == id);
         if (p == null) return NotFound();
-        var orders = db.Orders.Where(o => o.Voucher != null && o.Voucher.Split(", ").Contains(p.Name)).OrderByDescending(o => o.Id).ToList();
-        return View(new PromotionDetailVm(p, orders, db.Campaigns.Where(c => c.Promotion == p.Name).ToList(),
-            orders.Select(o => o.CustomerId).Distinct().ToDictionary(c => c, c => db.Customer(c).FullName)));
+        return View(BuildDetailVm(p));
     }
 
     // Chi tiết chiến dịch thông báo (Views/Promotions/CampaignDetail.cshtml) từ ShopData.Campaigns; nội dung đọc bằng ShopCommands.Load("campaign").
@@ -69,7 +62,25 @@ public class PromotionsController(ShopData db, ShopCommands cmd) : Controller
             db.Promotions.FirstOrDefault(p => p.Name == c.Promotion), db.CustomerGroups.FirstOrDefault(g => g.Name == c.Group)));
     }
 
+    // Mã trạng thái chuẩn dùng cho bộ lọc chip.
+    public static string StatusKey(Promotion p) =>
+        p.Status == "ngung" ? "ngung"
+        : p.Status == "het_han" || p.End < DateTime.Now ? "het_han"
+        : p.Start > DateTime.Now ? "sap_dien_ra"
+        : "dang_dien_ra";
+
     // Nhãn trạng thái chương trình theo ngày bắt đầu, kết thúc và trạng thái đã lưu.
-    public static string StatusOf(Promotion p) =>
-        p.Status == "ngung" ? "[x]Ngừng" : p.End < DateTime.Today ? "[x]Hết hạn" : p.Start > DateTime.Today ? "[b]Sắp diễn ra" : "[g]Đang diễn ra";
+    public static string StatusOf(Promotion p) => StatusKey(p) switch
+    {
+        "ngung" => "[x]Đã ngừng",
+        "het_han" => "[r]Hết hạn",
+        "sap_dien_ra" => "[b]Sắp diễn ra",
+        _ => "[g]Đang diễn ra",
+    };
+
+    // Nhãn hạng thành viên áp dụng.
+    public static string TierLabel(string? tier) => MemberTier.RequirementLabel(tier);
+
+    PromotionDetailVm BuildDetailVm(Promotion p) =>
+        new(p, db.PromoAppliedOrders(p.Id), db.Campaigns.Where(c => c.Promotion == p.Name).ToList());
 }

@@ -50,27 +50,87 @@ public sealed record PromotionCard(PromotionDto Promotion)
     public string Discount => $"Giảm {Promotion.Percent:0.##}%" + (Promotion.MaxDiscount is decimal max ? $" · Tối đa {max.ToString("N0", Vi)}₫" : "");
     public string Conditions => string.IsNullOrWhiteSpace(Promotion.RequiredTier)
         ? "Áp dụng theo điều kiện của chương trình"
-        : "Dành cho hạng " + (Promotion.RequiredTier switch { "bac" => "Bạc", "vang" => "Vàng", "thuong" => "Thường", _ => Promotion.RequiredTier });
+        : Promotion.RequiredTier switch { "bac" => "Từ hạng Bạc trở lên", "vang" => "Chỉ hạng Vàng", "thuong" => "Chỉ hạng Thường", _ => "Hạng " + Promotion.RequiredTier };
     public string Validity => $"Hết hạn {Promotion.EndsAt.ToOffset(TimeSpan.FromHours(7)):dd/MM/yyyy HH:mm}";
     public string Limit => Promotion.PerCustomerLimit is int limit ? $"Tối đa {limit} lượt mỗi khách" : "Kiểm tra điều kiện khi thanh toán";
+}
+
+// Một bậc giảm giá theo giá trị đơn hàng hiển thị trong CampaignCard.
+public sealed record CampaignTierCard(PromotionOrderTierDto Tier)
+{
+    private static readonly CultureInfo Vi = CultureInfo.GetCultureInfo("vi-VN");
+    public string Title => $"Đơn từ {Tier.MinOrderAmount.ToString("N0", Vi)}₫";
+    public string BadgeText => $"Giảm {Tier.Percent:0.##}%";
+}
+
+// Một chiến dịch khuyến mãi hợp nhất gồm 3 nhóm: Voucher, Mức tiền đơn và Sản phẩm giảm trực tiếp.
+public sealed class CampaignCard
+{
+    private static readonly CultureInfo Vi = CultureInfo.GetCultureInfo("vi-VN");
+    public int Id { get; }
+    public string Name { get; }
+    public string ValidityText { get; }
+    public string RulesText { get; }
+    public bool HasRules => !string.IsNullOrWhiteSpace(RulesText);
+    public IReadOnlyList<PromotionCard> Vouchers { get; }
+    public IReadOnlyList<CampaignTierCard> OrderTiers { get; }
+    public IReadOnlyList<ProductCard> Products { get; }
+    public bool HasVouchers => Vouchers.Count > 0;
+    public bool HasOrderTiers => OrderTiers.Count > 0;
+    public bool HasProducts => Products.Count > 0;
+
+    public CampaignCard(PromotionCampaignDto campaign)
+    {
+        Id = campaign.Id;
+        Name = campaign.Name;
+        var start = campaign.StartsAt.ToOffset(TimeSpan.FromHours(7));
+        var end = campaign.EndsAt.ToOffset(TimeSpan.FromHours(7));
+        ValidityText = $"Hiệu lực {start:dd/MM/yyyy} – {end:dd/MM/yyyy}";
+        var rules = new List<string>();
+        if (!string.IsNullOrWhiteSpace(campaign.RequiredTier))
+            rules.Add(campaign.RequiredTier switch { "bac" => "Từ hạng Bạc trở lên", "vang" => "Chỉ hạng Vàng", "thuong" => "Chỉ hạng Thường", _ => "Hạng " + campaign.RequiredTier });
+        if (campaign.MaxDiscount is decimal max)
+            rules.Add($"Giảm đơn tối đa {max.ToString("N0", Vi)}₫");
+        if (campaign.PerCustomerLimit is int per)
+            rules.Add($"Tối đa {per} lượt/khách");
+        if (campaign.RemainingUses is int rem)
+            rules.Add($"Còn {rem} lượt");
+        RulesText = string.Join(" · ", rules);
+        Vouchers = campaign.Vouchers.Select(v => new PromotionCard(v)).ToArray();
+        OrderTiers = campaign.OrderTiers.Select(t => new CampaignTierCard(t)).ToArray();
+        Products = campaign.Products.Select(p => new ProductCard(p)).ToArray();
+    }
 }
 
 // Trạng thái và thao tác của trang khuyến mãi.
 public sealed class PromotionsViewModel(IContentApi api) : ContentViewModel
 {
+    public ObservableCollection<CampaignCard> Campaigns { get; } = [];
     public ObservableCollection<PromotionCard> Promotions { get; } = [];
-    public bool ShowEmpty => HasLoaded && !HasError && Promotions.Count == 0;
-    // Tải khuyến mãi qua IContentApi.GetPromotionsAsync().
+    public bool HasCampaigns => Campaigns.Count > 0;
+    public bool ShowLegacyPromotions => Campaigns.Count == 0 && Promotions.Count > 0;
+    public bool ShowEmpty => HasLoaded && !HasError && Campaigns.Count == 0 && Promotions.Count == 0;
+
+    // Tải đồng thời danh sách chiến dịch hợp nhất (3 nhóm) và danh sách voucher.
     public Task LoadAsync(CancellationToken cancellationToken = default) => RunAsync(async () =>
     {
+        var campaigns = await api.GetPromotionCampaignsAsync(cancellationToken);
         var items = await api.GetPromotionsAsync(cancellationToken);
+        Campaigns.Clear();
+        foreach (var c in campaigns) Campaigns.Add(new CampaignCard(c));
         Promotions.Clear();
         foreach (var item in items) Promotions.Add(new PromotionCard(item));
         HasLoaded = true;
     }, cancellationToken);
 
-    // Báo thêm trạng thái trống của trang khuyến mãi.
-    protected override void Changed() { base.Changed(); Notify(nameof(ShowEmpty)); }
+    // Báo thêm trạng thái hiển thị của trang khuyến mãi.
+    protected override void Changed()
+    {
+        base.Changed();
+        Notify(nameof(HasCampaigns));
+        Notify(nameof(ShowLegacyPromotions));
+        Notify(nameof(ShowEmpty));
+    }
 }
 
 // Trạng thái và thao tác của trang thông tin.

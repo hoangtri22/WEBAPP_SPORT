@@ -59,6 +59,13 @@ public sealed class ProductDetailViewModel(ICatalogApi catalog, ICommerceApi com
     public string? ImageUrl => SelectedVariant?.Variant.ImageUrl ?? _product?.ImageUrl;
     public string PriceText => (SelectedVariant?.Variant.Price ?? _product?.MinPrice) is { } price
         ? price.ToString("N0", CultureInfo.GetCultureInfo("vi-VN")) + " ₫" : "Liên hệ";
+    public decimal SalePercent => SelectedVariant?.Variant.SalePercent ?? _product?.SalePercent ?? 0m;
+    public decimal? CurrentOriginalPrice => SelectedVariant?.Variant.OriginalPrice ?? _product?.OriginalMinPrice;
+    public decimal? CurrentSalePrice => SelectedVariant?.Variant.Price ?? _product?.MinPrice;
+    public bool HasDiscount => SalePercent > 0 && CurrentOriginalPrice is { } orig && CurrentSalePrice is { } cur && cur < orig;
+    public string OriginalPriceText => HasDiscount && CurrentOriginalPrice is { } orig
+        ? orig.ToString("N0", CultureInfo.GetCultureInfo("vi-VN")) + " ₫" : "";
+    public string SaleBadgeText => HasDiscount ? $"-{SalePercent:0.#}%" : "";
     public int Stock => SelectedVariant?.Variant.Stock ?? 0;
     public int MaximumQuantity => Math.Max(1, Math.Min(Stock, 999));
     public string StockText => SelectedVariant is null ? "Sản phẩm chưa có biến thể để mua."
@@ -242,7 +249,8 @@ public sealed class ProductDetailViewModel(ICatalogApi catalog, ICommerceApi com
     private void NotifyAll()
     {
         foreach (var property in new[] { nameof(ProductId), nameof(Name), nameof(CategoryName), nameof(Description),
-            nameof(ImageUrl), nameof(PriceText), nameof(Stock), nameof(MaximumQuantity), nameof(StockText),
+            nameof(ImageUrl), nameof(PriceText), nameof(HasDiscount), nameof(OriginalPriceText), nameof(SaleBadgeText),
+            nameof(Stock), nameof(MaximumQuantity), nameof(StockText),
             nameof(IsBusy), nameof(IsIdle), nameof(HasProduct), nameof(CanBuy), nameof(CanIncrease), nameof(CanDecrease),
             nameof(HasError), nameof(ErrorMessage), nameof(HasStatus), nameof(StatusMessage),
             nameof(IsRelatedLoading), nameof(HasRelatedProducts), nameof(CanRetryRelated), nameof(HasRelatedError), nameof(RelatedErrorMessage),

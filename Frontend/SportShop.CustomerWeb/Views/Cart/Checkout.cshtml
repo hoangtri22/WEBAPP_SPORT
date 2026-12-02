@@ -69,7 +69,10 @@
             <h3>Đơn hàng (@Model.Lines.Sum(l => l.Qty) sản phẩm)</h3>
             @foreach (var l in Model.Lines)
             {
-                <div class="sum-line"><span>@l.Name@(string.IsNullOrEmpty(l.Label) ? "" : " (" + l.Label + ")") × @l.Qty</span><b>@Fmt.Money(l.Amount)</b></div>
+                <div class="sum-line">
+                    <span>@l.Name@(string.IsNullOrEmpty(l.Label) ? "" : " (" + l.Label + ")") × @l.Qty@if (l.HasSale) { <small class="cart-sale-tag">-@l.SalePercent.ToString("0.#")%</small> }</span>
+                    <b>@Fmt.Money(l.Amount)</b>
+                </div>
             }
             <div class="sum-row"><span>Tạm tính</span><b>@Fmt.Money(Model.Subtotal)</b></div>
             <div class="sum-row"><span>Giảm giá</span><b>-@Fmt.Money(Model.Discount)</b></div>

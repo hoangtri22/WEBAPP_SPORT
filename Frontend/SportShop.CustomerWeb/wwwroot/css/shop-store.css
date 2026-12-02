@@ -218,3 +218,35 @@
 .cart-notice-close { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; font-size: 20px; line-height: 1; color: var(--muted); cursor: pointer; }
 .cart-notice-close:hover { background: #f1f5f7; color: var(--ink); }
 @media (max-width: 700px) { .cart-notice { top: 78px; right: 16px; left: 16px; width: auto; } }
+
+/* Giá giảm theo sản phẩm & Chiến dịch khuyến mãi tổng hợp */
+.detail-price-wrap { display: flex; align-items: baseline; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
+.detail-price-wrap .detail-price { margin-bottom: 0; }
+.detail-old-price { color: #94a3b8; font-size: 18px; }
+.detail-sale-badge { padding: 4px 10px; border-radius: 999px; background: #fff1e6; color: #ea580c; font-size: 13px; font-weight: 800; }
+.variant small del { margin-left: 6px; color: #94a3b8; }
+.cart-old-price { margin-left: 8px; color: #94a3b8; font-weight: 500; font-size: 13px; }
+.cart-sale-tag { display: inline-block; margin-left: 6px; padding: 2px 7px; border-radius: 999px; background: #fff1e6; color: #ea580c; font-size: 11px; font-weight: 700; vertical-align: middle; }
+
+.campaign-list { display: grid; gap: 24px; }
+.campaign-box { padding: 24px; display: grid; gap: 22px; }
+.campaign-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; flex-wrap: wrap; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.campaign-head h2 { font-size: 24px; letter-spacing: -.03em; margin-top: 8px; }
+.campaign-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.ctag { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+.ctag-sp { background: #fff1e6; color: #c2410c; }
+.ctag-dh { background: #eff6ff; color: #1d4ed8; }
+.ctag-vc { background: #e6f4f1; color: #0f766e; }
+.campaign-meta { display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; color: var(--muted); text-align: right; }
+.campaign-meta b { color: var(--ink); }
+.campaign-part { display: grid; gap: 12px; }
+.campaign-part h3 { font-size: 16px; color: #1e293b; }
+.promo-card-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.btn-copy-code { height: 30px; padding: 0 11px; border: 1px solid var(--teal); border-radius: 8px; background: #fff; color: var(--teal); font-size: 12px; font-weight: 700; cursor: pointer; }
+.btn-copy-code:hover { background: var(--teal); color: #fff; }
+.tier-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+.tier-pill { border: 1px solid #bfdbfe; background: #f8fbff; border-radius: 14px; padding: 14px 16px; display: grid; gap: 4px; }
+.tier-pill small { color: var(--muted); font-size: 12px; }
+.tier-pill strong { font-size: 17px; color: var(--ink); }
+.tier-pill span { font-size: 13.5px; color: #1d4ed8; }
+@media (max-width: 700px) { .campaign-meta { text-align: left; } .campaign-box { padding: 18px; } }

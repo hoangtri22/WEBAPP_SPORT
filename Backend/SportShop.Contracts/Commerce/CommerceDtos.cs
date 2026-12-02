@@ -10,7 +10,8 @@ public sealed record AddCartItemRequest(
 public sealed record SetCartQuantityRequest([Range(1, 999)] int Quantity);
 // Một dòng giỏ hàng trả cho app.
 public sealed record CartItemDto(int VariantId, int ProductId, string Name, string? Size, string? Color,
-    string? ImageUrl, decimal UnitPrice, int Quantity, int Stock, decimal Amount, bool Available);
+    string? ImageUrl, decimal UnitPrice, int Quantity, int Stock, decimal Amount, bool Available,
+    decimal? OriginalUnitPrice = null, decimal SalePercent = 0m);
 // Khuyến mãi tự áp dụng theo giá trị đơn hàng (KM_THEO_DH) khi chưa chọn mã voucher.
 public sealed record AppliedOrderPromoDto(string Name, decimal Discount);
 // Một sản phẩm gợi ý mua thêm (upsell) để đạt mốc khuyến mãi theo giá trị đơn.

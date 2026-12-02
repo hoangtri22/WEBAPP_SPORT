@@ -1,29 +1,113 @@
-@model List<PromoInfo>
+@model List<CampaignView>
 @{
     ViewData["Title"] = "Khuyến mãi";
 }
 <section class="shop-page">
     <div class="shop-page-head">
-        <span class="eyebrow">ƯU ĐÃI</span>
+        <span class="eyebrow">CHƯƠNG TRÌNH ƯU ĐÃI</span>
         <h1>Khuyến mãi đang diễn ra</h1>
-        <p>Nhập mã ở bước thanh toán để được giảm giá.</p>
+        <p>Giảm giá trực tiếp trên sản phẩm, tự động theo giá trị hóa đơn hoặc áp mã voucher ở bước thanh toán.</p>
     </div>
+
     @if (Model.Count == 0)
     {
-        <div class="shop-empty"><h2>Hiện chưa có chương trình khuyến mãi nào</h2></div>
+        <div class="shop-empty">
+            <h2>Hiện chưa có chương trình khuyến mãi nào</h2>
+            <a class="btn btn-primary" asp-controller="Shop" asp-action="Index">Xem tất cả sản phẩm</a>
+        </div>
     }
     else
     {
-        <div class="promo-grid">
-            @foreach (var p in Model)
+        <div class="campaign-list">
+            @foreach (var c in Model)
             {
-                <div class="promo-card">
-                    <div class="promo-code">@p.Code</div>
-                    <h3>@p.Name</h3>
-                    <p>Giảm <b>@p.Percent.ToString("0.##")%</b>@(p.MaxDiscount.HasValue ? $", tối đa {Fmt.Money(p.MaxDiscount.Value)}" : "")</p>
-                    <small>@(string.IsNullOrEmpty(p.Tier) ? "Áp dụng cho mọi hạng thành viên" : "Dành cho thành viên hạng " + p.Tier) · Hết hạn @Fmt.Date(p.End)</small>
-                </div>
+                <article class="card campaign-box">
+                    <header class="campaign-head">
+                        <div>
+                            <div class="campaign-tags">
+                                @if (c.Products.Count > 0) { <span class="ctag ctag-sp">Giảm theo sản phẩm (@c.Products.Count)</span> }
+                                @if (c.Tiers.Count > 0) { <span class="ctag ctag-dh">Giảm theo mức hóa đơn (@c.Tiers.Count)</span> }
+                                @if (c.Vouchers.Count > 0) { <span class="ctag ctag-vc">Mã Voucher (@c.Vouchers.Count)</span> }
+                            </div>
+                            <h2>@c.Name</h2>
+                        </div>
+                        <div class="campaign-meta">
+                            <span>Hiệu lực: <b>@Fmt.Date(c.Start) – @Fmt.Date(c.End)</b></span>
+                            <span>Đối tượng: <b>@MemberTier.RequirementLabel(c.Tier)</b></span>
+                            @if (c.MaxDiscount is decimal max) { <span>Giảm tối đa: <b>@Fmt.Money(max)</b></span> }
+                            @if (c.PerCustomerLimit is int lim) { <span>Giới hạn đơn/voucher: <b>@lim lần/khách</b></span> }
+                        </div>
+                    </header>
+
+                    @if (c.Vouchers.Count > 0)
+                    {
+                        <div class="campaign-part">
+                            <h3>Mã Voucher áp dụng khi thanh toán</h3>
+                            <div class="promo-grid">
+                                @foreach (var v in c.Vouchers)
+                                {
+                                    <div class="promo-card">
+                                        <div class="promo-card-top">
+                                            <span class="promo-code">@v.Code</span>
+                                            <button type="button" class="btn-copy-code" data-code="@v.Code">Sao chép</button>
+                                        </div>
+                                        <p>Giảm <b>@v.Percent.ToString("0.##")%</b>@(c.MaxDiscount.HasValue ? $", tối đa {Fmt.Money(c.MaxDiscount.Value)}" : "")</p>
+                                        <small>@MemberTier.RequirementLabel(c.Tier)</small>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    }
+
+                    @if (c.Tiers.Count > 0)
+                    {
+                        <div class="campaign-part">
+                            <h3>Ưu đãi tự động theo mức tiền hóa đơn</h3>
+                            <div class="tier-strip">
+                                @foreach (var t in c.Tiers)
+                                {
+                                    <div class="tier-pill">
+                                        <small>Đơn hàng từ</small>
+                                        <strong>@Fmt.Money(t.Threshold)</strong>
+                                        <span>Giảm ngay <b>@t.Percent.ToString("0.##")%</b></span>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    }
+
+                    @if (c.Products.Count > 0)
+                    {
+                        <div class="campaign-part">
+                            <h3>Sản phẩm đang giảm giá trong chương trình</h3>
+                            <div class="shop-products">
+                                @foreach (var p in c.Products)
+                                {
+                                    <partial name="_Card" model="p" />
+                                }
+                            </div>
+                        </div>
+                    }
+                </article>
             }
         </div>
     }
 </section>
+
+@section Scripts {
+    <script>
+        document.querySelectorAll('.btn-copy-code').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var code = btn.getAttribute('data-code') || '';
+                if (!code) return;
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(code).then(function () {
+                        showToast('Đã sao chép mã ' + code + '!');
+                    }, function () { showToast('Mã voucher: ' + code); });
+                } else {
+                    showToast('Mã voucher: ' + code);
+                }
+            });
+        });
+    </script>
+}

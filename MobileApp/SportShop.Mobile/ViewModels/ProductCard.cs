@@ -17,4 +17,9 @@ public sealed class ProductCard(ProductSummaryDto product)
     public string PriceText => product.MinPrice is { } price
         ? price.ToString("N0", CultureInfo.GetCultureInfo("vi-VN")) + " ₫"
         : "Liên hệ";
+    public bool HasDiscount => product.SalePercent > 0 && product.OriginalMinPrice is { } orig && product.MinPrice is { } cur && cur < orig;
+    public string OriginalPriceText => HasDiscount && product.OriginalMinPrice is { } orig
+        ? orig.ToString("N0", CultureInfo.GetCultureInfo("vi-VN")) + " ₫"
+        : "";
+    public string SaleBadgeText => HasDiscount ? $"-{product.SalePercent:0.#}%" : "";
 }

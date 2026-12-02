@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<!-- Khuyến mãi, tương ứng Views/Shop/Promotions.cshtml của web khách. -->
+<!-- Khuyến mãi, hiển thị đầy đủ 3 nhóm ưu đãi (Voucher, Mức hóa đơn, Sản phẩm giảm trực tiếp), tương ứng Views/Shop/Promotions.cshtml. -->
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:SportShop.Mobile.ViewModels"
@@ -8,17 +8,107 @@
              Title="Khuyến mãi">
     <RefreshView Refreshing="OnReloadClicked" IsRefreshing="{Binding IsBusy, Mode=OneWay}">
         <ScrollView>
-            <VerticalStackLayout Padding="16,14,16,28" Spacing="14">
+            <VerticalStackLayout Padding="16,14,16,28" Spacing="16">
                 <VerticalStackLayout Spacing="4">
                     <Label Text="ƯU ĐÃI ĐANG DIỄN RA" Style="{StaticResource Eyebrow}" />
-                    <Label Text="Mã giảm giá cho bạn" Style="{StaticResource PageTitle}" FontSize="22" />
-                    <Label Text="Sao chép mã và chọn ở bước thanh toán. Điều kiện áp dụng được cửa hàng kiểm tra theo tài khoản và đơn hàng của bạn." Style="{StaticResource Caption}" />
+                    <Label Text="Chương trình khuyến mãi" Style="{StaticResource PageTitle}" FontSize="22" />
+                    <Label Text="Mỗi chương trình áp dụng đồng thời giảm giá trực tiếp sản phẩm, ưu đãi theo mức hóa đơn và mã voucher khi thanh toán." Style="{StaticResource Caption}" />
                 </VerticalStackLayout>
+
                 <controls:EmptyState IsVisible="{Binding HasError}" IsError="True" Icon="ic_wifi_off_muted.png" Title="Chưa tải được ưu đãi"
                                      Message="{Binding ErrorMessage}" ActionText="Tải lại" ActionClicked="OnReloadClicked" AutomationId="PromotionsError" />
-                <controls:EmptyState IsVisible="{Binding ShowEmpty}" Icon="ic_tag_teal.png" Title="Chưa có mã khuyến mãi"
-                                     Message="Hiện chưa có mã khuyến mãi đang hiệu lực." AutomationId="PromotionsEmpty" />
-                <VerticalStackLayout BindableLayout.ItemsSource="{Binding Promotions}" Spacing="12">
+                <controls:EmptyState IsVisible="{Binding ShowEmpty}" Icon="ic_tag_teal.png" Title="Chưa có chương trình khuyến mãi"
+                                     Message="Hiện chưa có chương trình khuyến mãi nào đang hiệu lực." AutomationId="PromotionsEmpty" />
+
+                <VerticalStackLayout IsVisible="{Binding HasCampaigns}" BindableLayout.ItemsSource="{Binding Campaigns}" Spacing="16">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate x:DataType="vm:CampaignCard">
+                            <Border Style="{StaticResource Card}" Padding="14">
+                                <VerticalStackLayout Spacing="12">
+                                    <VerticalStackLayout Spacing="3">
+                                        <Label Text="{Binding Name}" Style="{StaticResource CardTitle}" FontSize="17" />
+                                        <Label Text="{Binding ValidityText}" Style="{StaticResource SmallMuted}" FontSize="12" />
+                                        <Label Text="{Binding RulesText}" IsVisible="{Binding HasRules}" FontSize="12" TextColor="{StaticResource Teal}" />
+                                    </VerticalStackLayout>
+
+                                    <VerticalStackLayout IsVisible="{Binding HasVouchers}" Spacing="8">
+                                        <Label Text="Mã voucher" FontFamily="OpenSansSemibold" FontSize="13" TextColor="{StaticResource Ink}" />
+                                        <VerticalStackLayout BindableLayout.ItemsSource="{Binding Vouchers}" Spacing="8">
+                                            <BindableLayout.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:PromotionCard">
+                                                    <Border Stroke="{StaticResource Line}" StrokeShape="RoundRectangle 12" BackgroundColor="{StaticResource TealTint}" Padding="10">
+                                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                                            <VerticalStackLayout Spacing="2" VerticalOptions="Center">
+                                                                <Label Text="{Binding Code}" FontFamily="OpenSansSemibold" FontSize="14" TextColor="{StaticResource Teal}" />
+                                                                <Label Text="{Binding Discount}" FontSize="12" TextColor="{StaticResource Orange}" FontFamily="OpenSansSemibold" />
+                                                                <Label Text="{Binding Conditions}" Style="{StaticResource SmallMuted}" FontSize="11" />
+                                                            </VerticalStackLayout>
+                                                            <Button Grid.Column="1" Text="Sao chép" Clicked="OnCopyClicked" Style="{StaticResource SoftButton}"
+                                                                    HeightRequest="36" FontSize="12" Padding="12,0" VerticalOptions="Center" AutomationId="CopyPromotionCode" />
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </BindableLayout.ItemTemplate>
+                                        </VerticalStackLayout>
+                                    </VerticalStackLayout>
+
+                                    <VerticalStackLayout IsVisible="{Binding HasOrderTiers}" Spacing="6">
+                                        <Label Text="Ưu đãi theo mức tiền hóa đơn" FontFamily="OpenSansSemibold" FontSize="13" TextColor="{StaticResource Ink}" />
+                                        <VerticalStackLayout BindableLayout.ItemsSource="{Binding OrderTiers}" Spacing="6">
+                                            <BindableLayout.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:CampaignTierCard">
+                                                    <Border Stroke="{StaticResource Line}" StrokeShape="RoundRectangle 10" BackgroundColor="{StaticResource Bg}" Padding="10,8">
+                                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                            <Label Text="{Binding Title}" FontFamily="OpenSansSemibold" FontSize="13" VerticalOptions="Center" />
+                                                            <Border Grid.Column="1" BackgroundColor="{StaticResource OrangeSoft}" StrokeThickness="0" StrokeShape="RoundRectangle 8" Padding="8,3" VerticalOptions="Center">
+                                                                <Label Text="{Binding BadgeText}" FontFamily="OpenSansSemibold" FontSize="12" TextColor="{StaticResource Orange}" />
+                                                            </Border>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </BindableLayout.ItemTemplate>
+                                        </VerticalStackLayout>
+                                        <Label Text="Tự động áp dụng ở giỏ hàng khi chưa chọn mã voucher." Style="{StaticResource SmallMuted}" FontSize="11" />
+                                    </VerticalStackLayout>
+
+                                    <VerticalStackLayout IsVisible="{Binding HasProducts}" Spacing="8">
+                                        <Label Text="Sản phẩm giảm trực tiếp" FontFamily="OpenSansSemibold" FontSize="13" TextColor="{StaticResource Ink}" />
+                                        <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
+                                            <HorizontalStackLayout BindableLayout.ItemsSource="{Binding Products}" Spacing="10">
+                                                <BindableLayout.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:ProductCard">
+                                                        <Border Style="{StaticResource Card}" WidthRequest="148" SemanticProperties.Description="{Binding AccessibilityDescription}">
+                                                            <Border.GestureRecognizers>
+                                                                <TapGestureRecognizer Tapped="OnProductTapped" CommandParameter="{Binding Id}" />
+                                                            </Border.GestureRecognizers>
+                                                            <VerticalStackLayout Spacing="0">
+                                                                <Grid HeightRequest="110" BackgroundColor="{StaticResource TealTint}">
+                                                                    <Image Source="{Binding ImageUrl}" Aspect="AspectFit" Margin="8" />
+                                                                    <Border IsVisible="{Binding HasDiscount}" BackgroundColor="{StaticResource Danger}" StrokeThickness="0"
+                                                                            StrokeShape="RoundRectangle 7" Padding="6,2" Margin="6" HorizontalOptions="End" VerticalOptions="Start">
+                                                                        <Label Text="{Binding SaleBadgeText}" TextColor="White" FontSize="10" FontFamily="OpenSansSemibold" />
+                                                                    </Border>
+                                                                </Grid>
+                                                                <VerticalStackLayout Padding="10,8" Spacing="2">
+                                                                    <Label Text="{Binding Name}" FontFamily="OpenSansSemibold" FontSize="12" MaxLines="2" LineBreakMode="TailTruncation" HeightRequest="34" />
+                                                                    <Label Text="{Binding OriginalPriceText}" IsVisible="{Binding HasDiscount}" TextDecorations="Strikethrough"
+                                                                           Style="{StaticResource SmallMuted}" FontSize="10" MaxLines="1" />
+                                                                    <Label Text="{Binding PriceText}" Style="{StaticResource PriceText}" FontSize="13" MaxLines="1" />
+                                                                </VerticalStackLayout>
+                                                            </VerticalStackLayout>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </BindableLayout.ItemTemplate>
+                                            </HorizontalStackLayout>
+                                        </ScrollView>
+                                    </VerticalStackLayout>
+                                </VerticalStackLayout>
+                            </Border>
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </VerticalStackLayout>
+
+                <VerticalStackLayout IsVisible="{Binding ShowLegacyPromotions}" BindableLayout.ItemsSource="{Binding Promotions}" Spacing="12">
                     <BindableLayout.ItemTemplate>
                         <DataTemplate x:DataType="vm:PromotionCard">
                             <Border Style="{StaticResource Card}">

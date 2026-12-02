@@ -18,6 +18,7 @@ public sealed record ContentPageDetail(string Eyebrow, string Title, string Intr
 public interface IContentApi
 {
     Task<IReadOnlyList<PromotionDto>> GetPromotionsAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<PromotionCampaignDto>> GetPromotionCampaignsAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<ContentPageSummary>> GetPagesAsync(CancellationToken cancellationToken = default);
     Task<ContentPageDetail> GetPageAsync(string slug, CancellationToken cancellationToken = default);
     Task<ProductReviewsResponse> GetReviewsAsync(int productId, int page, CancellationToken cancellationToken = default);
@@ -41,6 +42,12 @@ public sealed class ContentApi(HttpClient publicHttp, HttpClient authorizedHttp)
     public async Task<IReadOnlyList<PromotionDto>> GetPromotionsAsync(CancellationToken cancellationToken = default)
         => Valid(await GetAsync<IReadOnlyList<PromotionDto>>(publicHttp, "api/v1/promotions", cancellationToken),
             items => items.All(p => p is not null && !string.IsNullOrWhiteSpace(p.Code) && p.Name is not null && p.Percent is >= 0 and <= 100));
+
+    // Lấy chiến dịch khuyến mãi hợp nhất (voucher, mức đơn, sản phẩm giảm giá).
+    public async Task<IReadOnlyList<PromotionCampaignDto>> GetPromotionCampaignsAsync(CancellationToken cancellationToken = default)
+        => Valid(await GetAsync<IReadOnlyList<PromotionCampaignDto>>(publicHttp, "api/v1/promotions/campaigns", cancellationToken),
+            items => items.All(c => c is not null && c.Id > 0 && !string.IsNullOrWhiteSpace(c.Name)
+                && c.Vouchers is not null && c.OrderTiers is not null && c.Products is not null));
 
     // Lấy danh sách trang thông tin (api/v1/pages).
     public async Task<IReadOnlyList<ContentPageSummary>> GetPagesAsync(CancellationToken cancellationToken = default)

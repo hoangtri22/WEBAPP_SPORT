@@ -29,7 +29,7 @@
                         <div class="cart-info">
                             <a asp-controller="Shop" asp-action="Detail" asp-route-id="@l.ProductId"><strong>@l.Name</strong></a>
                             @if (!string.IsNullOrEmpty(l.Label)) { <small>@l.Label</small> }
-                            <span class="cart-price">@Fmt.Money(l.Price)</span>
+                            <span class="cart-price">@Fmt.Money(l.Price)@if (l.HasSale) { <del class="cart-old-price">@l.OriginalPriceText</del> <span class="cart-sale-tag">-@l.SalePercent.ToString("0.#")%</span> }</span>
                             @if (!l.Enough) { <span class="cart-warn">Chỉ còn @l.Stock sản phẩm trong kho</span> }
                         </div>
                         <form method="post" asp-action="Update" class="cart-qty">

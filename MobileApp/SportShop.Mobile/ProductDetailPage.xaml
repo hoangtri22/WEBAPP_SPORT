@@ -28,7 +28,15 @@
                     <VerticalStackLayout Padding="16,0" Spacing="6">
                         <Label Text="{Binding CategoryName}" Style="{StaticResource Eyebrow}" />
                         <Label Text="{Binding Name}" FontFamily="OpenSansSemibold" FontSize="22" />
-                        <Label Text="{Binding PriceText}" FontFamily="OpenSansSemibold" FontSize="24" TextColor="{StaticResource Teal}" AutomationId="VariantPrice" />
+                        <HorizontalStackLayout Spacing="10" VerticalOptions="Center">
+                            <Label Text="{Binding PriceText}" FontFamily="OpenSansSemibold" FontSize="24" TextColor="{StaticResource Teal}" AutomationId="VariantPrice" />
+                            <Label Text="{Binding OriginalPriceText}" IsVisible="{Binding HasDiscount}" TextDecorations="Strikethrough"
+                                   Style="{StaticResource SmallMuted}" FontSize="15" VerticalOptions="Center" />
+                            <Border IsVisible="{Binding HasDiscount}" BackgroundColor="{StaticResource Danger}" StrokeThickness="0" StrokeShape="RoundRectangle 8"
+                                    Padding="8,3" VerticalOptions="Center">
+                                <Label Text="{Binding SaleBadgeText}" TextColor="White" FontSize="12" FontFamily="OpenSansSemibold" />
+                            </Border>
+                        </HorizontalStackLayout>
                     </VerticalStackLayout>
 
                     <Border Style="{StaticResource SectionCard}" Margin="16,0">
@@ -145,10 +153,18 @@
                                         <VerticalStackLayout Spacing="0">
                                             <Grid HeightRequest="130" BackgroundColor="{StaticResource TealTint}">
                                                 <Image Source="{Binding ImageUrl}" Aspect="AspectFit" Margin="8" SemanticProperties.Description="{Binding Name}" />
+                                                <Border IsVisible="{Binding HasDiscount}" BackgroundColor="{StaticResource Danger}" StrokeThickness="0"
+                                                        StrokeShape="RoundRectangle 7" Padding="6,2" Margin="6" HorizontalOptions="End" VerticalOptions="Start">
+                                                    <Label Text="{Binding SaleBadgeText}" TextColor="White" FontSize="10" FontFamily="OpenSansSemibold" />
+                                                </Border>
                                             </Grid>
                                             <VerticalStackLayout Padding="10" Spacing="4">
                                                 <Label Text="{Binding Name}" FontFamily="OpenSansSemibold" FontSize="13" MaxLines="2" LineBreakMode="TailTruncation" HeightRequest="38" />
-                                                <Label Text="{Binding PriceText}" Style="{StaticResource PriceText}" FontSize="14" />
+                                                <HorizontalStackLayout Spacing="6">
+                                                    <Label Text="{Binding PriceText}" Style="{StaticResource PriceText}" FontSize="14" />
+                                                    <Label Text="{Binding OriginalPriceText}" IsVisible="{Binding HasDiscount}" TextDecorations="Strikethrough"
+                                                           Style="{StaticResource SmallMuted}" FontSize="11" VerticalOptions="Center" />
+                                                </HorizontalStackLayout>
                                             </VerticalStackLayout>
                                         </VerticalStackLayout>
                                     </Border>

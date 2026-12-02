@@ -2,6 +2,11 @@
 @{
     ViewData["Title"] = Model.Title;
     int n = 0;
+    bool isInvoicePage = ViewBag.Menu == "invoices";
+}
+@if (isInvoicePage)
+{
+    <link rel="stylesheet" href="~/css/invoices.css" asp-append-version="true" />
 }
 <div class="page-head">
     <div>
@@ -16,7 +21,11 @@
     <div class="note">@Model.Note</div>
 }
 
-@if (Model.DetailHint != null)
+@if (isInvoicePage)
+{
+    @:<div class="invoice-workspace"><div class="md-list">
+}
+else if (Model.DetailHint != null)
 {
     @:<div class="md-split"><div class="md-list">
 }
@@ -25,7 +34,11 @@
     n++;
     <partial name="_Section" model="s" view-data='new ViewDataDictionary(ViewData) { { "id", "tbl" + n }, { "hint", Model.Title.ToLowerInvariant() } }' />
 }
-@if (Model.DetailHint != null)
+@if (isInvoicePage)
+{
+    @:</div></div>
+}
+else if (Model.DetailHint != null)
 {
     @:</div><aside class="card md-detail" id="mdDetail"><div class="empty">@Model.DetailHint</div></aside></div>
 }

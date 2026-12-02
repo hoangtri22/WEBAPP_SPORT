@@ -1,0 +1,117 @@
+/* Chỉ áp dụng cho danh sách và chi tiết trong Quản lý hóa đơn. */
+.invoice-workspace .md-list { min-width: 0; }
+/* Dùng cùng khung xem nhanh và thao tác đóng/mở với trang đơn hàng. */
+.peek:has(.invoice-detail) { width: min(640px, 45vw); padding: 20px; }
+body.peek-open:has(.invoice-workspace) .content { padding-right: calc(min(640px, 45vw) + 32px); }
+.peek .invoice-detail .grid2 { grid-template-columns: minmax(0, 1fr); }
+.peek .invoice-detail .card.pad { padding: var(--invoice-inset); }
+.peek .invoice-detail .kv { grid-template-columns: 110px minmax(0, 1fr); }
+.peek .invoice-detail .invoice-lines { min-width: 0; }
+.peek .invoice-detail .invoice-lines th,
+.peek .invoice-detail .invoice-lines td { padding: 12px 6px; }
+.peek .invoice-detail .invoice-lines th:first-child,
+.peek .invoice-detail .invoice-lines td:first-child { padding-left: var(--invoice-inset); }
+.peek .invoice-detail .invoice-lines th:last-child,
+.peek .invoice-detail .invoice-lines td:last-child { padding-right: var(--invoice-inset); }
+.invoice-workspace .md-list .tbl {
+    min-width: 1000px;
+    table-layout: fixed;
+}
+.invoice-workspace .md-list .tbl th:nth-child(1) { width: 14%; }
+.invoice-workspace .md-list .tbl th:nth-child(2) { width: 11%; }
+.invoice-workspace .md-list .tbl th:nth-child(3) { width: 18%; }
+.invoice-workspace .md-list .tbl th:nth-child(4) { width: 14%; }
+.invoice-workspace .md-list .tbl th:nth-child(5) { width: 13%; }
+.invoice-workspace .md-list .tbl th:nth-child(6) { width: 14%; }
+.invoice-workspace .md-list .tbl th:nth-child(7) { width: 16%; }
+.invoice-workspace .md-list .tbl th { white-space: normal; }
+.invoice-workspace .md-list .tbl th,
+.invoice-workspace .md-list .tbl td,
+.invoice-detail .invoice-lines th,
+.invoice-detail .invoice-lines td {
+    padding: 16px 20px;
+    line-height: 1.6;
+    font-size: 14px;
+    letter-spacing: normal;
+    vertical-align: middle;
+}
+.invoice-workspace .md-list .tbl th,
+.invoice-detail .invoice-lines th { text-transform: none; }
+.invoice-workspace .md-list .tbl td { white-space: nowrap; }
+.invoice-workspace .md-list .tbl td:nth-child(5) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+.invoice-workspace .md-list .tbl th:last-child,
+.invoice-workspace .md-list .tbl td:last-child { text-align: right; }
+.invoice-workspace .md-list .tbl td:last-child { font-weight: 700; }
+.invoice-workspace .md-list .tbl td:nth-child(3),
+.invoice-workspace .md-list .tbl td:last-child,
+.invoice-detail .invoice-lines td.r,
+.invoice-detail .sum { font-variant-numeric: tabular-nums; }
+.invoice-workspace .md-list .tbl tbody tr.peek-on td:first-child {
+    box-shadow: inset 3px 0 var(--teal);
+}
+.invoice-link { display: inline-block; padding: 4px 0; text-underline-offset: 4px; }
+.invoice-link:hover { text-decoration: underline; }
+.invoice-link:focus-visible {
+    outline: 2px solid var(--teal);
+    outline-offset: 4px;
+    border-radius: 3px;
+}
+.invoice-detail { --invoice-inset: 20px; min-width: 0; }
+.invoice-detail .page-head { margin-bottom: 20px; }
+.invoice-detail .grid2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+    margin-bottom: 20px;
+}
+.invoice-detail .grid2 > .card { min-width: 0; margin-bottom: 0; }
+.invoice-detail > .card { margin-bottom: 0; }
+.invoice-detail .card.pad { padding: var(--invoice-inset); }
+.invoice-detail .card-title { padding: 20px var(--invoice-inset) 4px; }
+.invoice-detail .kv { grid-template-columns: 140px minmax(0, 1fr); }
+.invoice-detail .kv dd { overflow-wrap: anywhere; }
+.invoice-detail .inline-form select { min-width: 0; max-width: 100%; }
+.invoice-detail .invoice-lines { min-width: 0; width: 100%; table-layout: fixed; }
+.invoice-detail .invoice-product { width: 30%; }
+.invoice-detail .invoice-quantity { width: 12%; }
+.invoice-detail .invoice-price { width: 19%; }
+.invoice-detail .invoice-discount { width: 18%; }
+.invoice-detail .invoice-amount { width: 21%; }
+.invoice-detail .invoice-lines th,
+.invoice-detail .invoice-lines td { white-space: normal; overflow-wrap: anywhere; }
+.invoice-detail .invoice-lines td:first-child { font-weight: 500; overflow-wrap: anywhere; }
+.invoice-detail .invoice-lines th.r,
+.invoice-detail .invoice-lines td.r { text-align: right; white-space: normal; }
+.invoice-detail .invoice-caption {
+    text-align: left;
+    padding: 8px var(--invoice-inset) 16px;
+    color: var(--muted);
+    font-size: 14px;
+}
+.invoice-detail .sum {
+    width: min(100% - var(--invoice-inset) - var(--invoice-inset), 420px);
+    margin: 20px var(--invoice-inset) 20px auto;
+}
+.invoice-detail .sum > div { gap: 24px; padding: 8px 0; }
+.invoice-detail .sum > div > span:last-child { text-align: right; white-space: nowrap; }
+.invoice-detail .sum .total { color: var(--teal); padding-top: 16px; }
+@media (max-width: 1399px) {
+    .invoice-detail .grid2 { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 700px) {
+    .invoice-detail { --invoice-inset: 16px; }
+    .invoice-detail .kv { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+    .invoice-detail .kv dd { margin-bottom: 12px; }
+    .invoice-detail .sum { margin-top: 16px; margin-bottom: 16px; }
+}
+@media print {
+    body.peek-open:has(.invoice-workspace) .content { padding-right: 32px; }
+    .invoice-detail .table-wrap { overflow: visible; }
+    .invoice-detail .invoice-lines { min-width: 0; }
+    .invoice-detail .invoice-lines th,
+    .invoice-detail .invoice-lines td { padding: 10px 6px; font-size: 12px; }
+    .invoice-detail .invoice-lines thead { display: table-header-group; }
+    .invoice-detail .invoice-lines tr { break-inside: avoid; }
+}

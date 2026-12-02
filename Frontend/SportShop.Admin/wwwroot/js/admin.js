@@ -61,6 +61,75 @@ function handleResult(res, onFail) {
     } else if (onFail) onFail(res.message);
     else showToast(res.message, true);
 }
+// Đọc lại chi tiết QLHD sau khi lưu; giữ khung, vị trí cuộn và trang sản phẩm đang xem.
+function refreshInvoiceDetail(detail, full) {
+    var url = detail.dataset.detailUrl;
+    document.dispatchEvent(new CustomEvent('invoice-status-updated', { detail: { url: url } }));
+    return fetch(url, { credentials: 'same-origin', cache: 'no-store' })
+        .then(function (response) {
+            if (!response.ok || response.redirected) throw new Error('refresh');
+            return response.text();
+        })
+        .then(function (html) {
+            var fresh = new DOMParser().parseFromString(html, 'text/html').querySelector('.invoice-detail');
+            if (!fresh) throw new Error('refresh');
+            document.dispatchEvent(new CustomEvent('invoice-status-updated', { detail: { url: url, html: html } }));
+            if (!detail.isConnected) return;
+            var panel = detail.closest('.peek');
+            var scrollTop = panel && panel.scrollTop;
+            if (full) {
+                var activePage = detail.querySelector('.pager button.on');
+                var page = activePage && activePage.textContent;
+                if (panel) fresh.querySelectorAll('.back, .head-actions, .eyebrow, script').forEach(function (n) { n.remove(); });
+                detail.innerHTML = fresh.innerHTML;
+                pagePlainTables(detail);
+                if (page) Array.prototype.find.call(detail.querySelectorAll('.pager button'), function (b) {
+                    return b.textContent === page;
+                })?.click();
+            } else ['.page-sub', '.inline-form', '.kv'].forEach(function (selector) {
+                var oldParts = detail.querySelectorAll(selector);
+                var newParts = fresh.querySelectorAll(selector);
+                oldParts.forEach(function (part, i) {
+                    if (newParts[i]) part.replaceWith(document.importNode(newParts[i], true));
+                });
+            });
+            if (panel) panel.scrollTop = scrollTop;
+        })
+        .catch(function () {
+            showToast('Đã lưu, nhưng chưa tải được thông tin mới. Vui lòng mở lại chi tiết hóa đơn.', true);
+        });
+}
+// Đồng bộ dòng hóa đơn sau khi sửa, giữ nguyên bộ lọc, phân trang và dòng đang chọn.
+function refreshInvoiceRow(url) {
+    var workspace = document.querySelector('.invoice-workspace');
+    if (!workspace) return Promise.resolve();
+    return fetch(location.href, { credentials: 'same-origin', cache: 'no-store' })
+        .then(function (r) { if (!r.ok || r.redirected) throw new Error('refresh'); return r.text(); })
+        .then(function (html) {
+            var fresh = new DOMParser().parseFromString(html, 'text/html');
+            var source = Array.prototype.find.call(fresh.querySelectorAll('.invoice-workspace tr[data-peek]'), function (r) { return r.getAttribute('data-peek') === url; });
+            var row = Array.prototype.find.call(workspace.querySelectorAll('tr[data-peek]'), function (r) { return r.getAttribute('data-peek') === url; });
+            if (!source || !row) throw new Error('refresh');
+            row.innerHTML = source.innerHTML;
+            row.dataset.f = source.dataset.f;
+            row._f = JSON.parse(source.dataset.f || '{}');
+            if (source.hasAttribute('data-search')) row.dataset.search = source.dataset.search;
+            else row.removeAttribute('data-search');
+        })
+        .catch(function () { showToast('Đã lưu, nhưng chưa cập nhật được danh sách hóa đơn. Vui lòng tải lại khi cần.', true); });
+}
+// Lưu trạng thái trong QLHD qua /Crud/Save và cập nhật tại chỗ.
+function saveInvoiceStatus(quick, data) {
+    var detail = quick.closest('.invoice-detail');
+    quick.disabled = true;
+    postForm('/Crud/Save?entity=' + quick.dataset.quick + '&id=' + quick.dataset.id, data)
+        .then(function (res) {
+            if (!res.ok) { showToast(res.message, true); return; }
+            showToast(res.message);
+            return refreshInvoiceDetail(detail, false);
+        })
+        .finally(function () { if (quick.isConnected) quick.disabled = false; });
+}
 var money = function (n) { return (Math.round(n) || 0).toLocaleString('vi-VN') + 'đ'; };
 
 var drawer = document.getElementById('drawer'), backdrop = document.getElementById('drawerBackdrop');
@@ -74,7 +143,7 @@ function closeDrawer() {
     }, 200);
 }
 // Mở ngăn trượt biểu mẫu: tải HTML từ /Crud/Form (CrudController.Form) rồi khởi tạo bằng initForm().
-function openDrawer(entity, id, parent, mode) {
+function openDrawer(entity, id, parent, mode, invoiceDetail) {
     if (!drawer) return;
     var q = 'entity=' + encodeURIComponent(entity) + '&id=' + (id || 0) + '&parent=' + (parent || 0) + '&mode=' + (mode || 'create');
     fetch('/Crud/Form?' + q, { credentials: 'same-origin' })
@@ -84,7 +153,9 @@ function openDrawer(entity, id, parent, mode) {
             drawer.innerHTML = r.html;
             drawer.hidden = false; backdrop.hidden = false;
             setTimeout(function () { drawer.classList.add('open'); backdrop.classList.add('open'); }, 20);
-            initForm(drawer.querySelector('form'));
+            var form = drawer.querySelector('form');
+            if (form && entity === 'order' && mode === 'edit') form.invoiceDetail = invoiceDetail;
+            initForm(form);
         })
         .catch(function () { showToast('Không mở được biểu mẫu, vui lòng thử lại.', true); });
 }
@@ -104,7 +175,10 @@ document.addEventListener('click', function (e) {
             var fd = new FormData(); fd.append('entity', d.entity); fd.append('id', d.id);
             postForm('/Crud/Delete', fd).then(handleResult);
         } else {
-            openDrawer(d.entity, parseInt(d.id || '0', 10), parseInt(d.parent || '0', 10), d.crud === 'view' ? 'view' : (d.id ? 'edit' : 'create'));
+            var invoiceDetail = crud.closest('.invoice-detail');
+            var peek = crud.closest('.peek');
+            if (!invoiceDetail && peek) invoiceDetail = peek.querySelector('.invoice-detail');
+            openDrawer(d.entity, parseInt(d.id || '0', 10), parseInt(d.parent || '0', 10), d.crud === 'view' ? 'view' : (d.id ? 'edit' : 'create'), invoiceDetail);
         }
         return;
     }
@@ -123,12 +197,14 @@ document.addEventListener('click', function (e) {
 
     var quick = e.target.closest('[data-quick]');
     if (quick) {
+        if (quick.disabled) return;
         var q = new FormData();
         q.append(quick.dataset.field, document.querySelector(quick.dataset.from).value);
         if (quick.dataset.field2) q.append(quick.dataset.field2, document.querySelector(quick.dataset.from2).value);
         var extra = quick.dataset.field3 && document.querySelector(quick.dataset.from3);
         if (extra && !extra.hidden) q.append(quick.dataset.field3, extra.value.trim());
-        postForm('/Crud/Save?entity=' + quick.dataset.quick + '&id=' + quick.dataset.id, q).then(handleResult);
+        if (quick.dataset.quick === 'order' && quick.closest('.invoice-detail')) saveInvoiceStatus(quick, q);
+        else postForm('/Crud/Save?entity=' + quick.dataset.quick + '&id=' + quick.dataset.id, q).then(handleResult);
     }
 });
 
@@ -302,9 +378,16 @@ function initForm(form) {
             if (c) c.value = i;
         });
         var btn = form.querySelector('button[type=submit]');
+        if (btn.disabled) return;
         btn.disabled = true; err.hidden = true;
         postForm('/Crud/Save?entity=' + form.dataset.entity + '&id=' + form.dataset.id, new FormData(form)).then(function (res) {
             btn.disabled = false;
+            if (res.ok && form.dataset.entity === 'order' && form.invoiceDetail) {
+                var detail = form.invoiceDetail;
+                closeDrawer();
+                showToast(res.message);
+                return Promise.all([refreshInvoiceDetail(detail, true), refreshInvoiceRow(detail.dataset.detailUrl)]);
+            }
             handleResult(res, function (m) { err.textContent = m; err.hidden = false; err.scrollIntoView({ block: 'nearest' }); });
         });
     });
@@ -433,6 +516,25 @@ document.addEventListener('click', function (e) {
     panel.className = 'peek'; panel.hidden = true; panel.setAttribute('aria-label', 'Xem chi tiết');
     document.body.appendChild(panel);
     var cache = {}, current = '', autoCollapsed = false;
+
+    // Bỏ cache cũ khi QLHD lưu trạng thái; lưu HTML mới để mở lại hóa đơn luôn thấy trạng thái từ máy chủ.
+    document.addEventListener('invoice-status-updated', function (e) {
+        if (e.detail.html) cache[e.detail.url] = build(e.detail.url, e.detail.html);
+        else delete cache[e.detail.url];
+        rows.forEach(function (row) {
+            if (row.getAttribute('data-peek') !== e.detail.url) return;
+            var data = JSON.parse(row.dataset.f || '{}');
+            // Đồng bộ dữ liệu bộ lọc từ trạng thái vừa đọc lại ở máy chủ.
+            if (e.detail.html) {
+                var updated = new DOMParser().parseFromString(e.detail.html, 'text/html').querySelector('#quickStatus');
+                if (updated) {
+                    data.state = updated.value === 'da_huy' ? 'Đã hủy' : 'Đã thanh toán';
+                    row.dataset.f = JSON.stringify(data);
+                    row._f = data;
+                }
+            }
+        });
+    });
 
     // Lấy phần nội dung của trang chi tiết (giữ nút "Chỉnh sửa" và ô cập nhật trạng thái; bỏ nút quay lại, in hóa đơn và dòng chữ xanh phía trên tiêu đề)
     function build(url, html) {

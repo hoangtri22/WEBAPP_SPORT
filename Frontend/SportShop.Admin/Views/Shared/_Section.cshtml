@@ -2,6 +2,7 @@
 @{
     var id = ViewData["id"] as string ?? "tbl";
     var hint = ViewData["hint"] as string ?? "";
+    bool isInvoicePage = ViewBag.Menu == "invoices";
 }
 <section class="card dtable@(string.IsNullOrEmpty(Model.CssClass) ? "" : " " + Model.CssClass)" id="@id" data-pagesize="@Model.PageSize" data-filter="@(Model.Filter == null ? "" : System.Text.Json.JsonSerializer.Serialize(Model.Filter, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase }))">
     @if (!string.IsNullOrEmpty(Model.Heading))
@@ -56,7 +57,19 @@
                 @foreach (var r in Model.Rows)
                 {
                     <tr data-peek="@r.Url" data-f="@(r.Data == null ? "" : System.Text.Json.JsonSerializer.Serialize(r.Data))" data-search="@(r.Data != null && r.Data.TryGetValue("search", out var searchText) ? searchText : null)">
-                        @foreach (var cell in r.Cells) { <td>@Fmt.Cell(cell)</td> }
+                        @for (var i = 0; i < r.Cells.Length; i++)
+                        {
+                            <td>
+                                @if (isInvoicePage && i == 0 && !string.IsNullOrEmpty(r.Url))
+                                {
+                                    <a class="code invoice-link" href="@r.Url" aria-label="Xem hóa đơn @r.Cells[i]">@Fmt.Cell(r.Cells[i])</a>
+                                }
+                                else
+                                {
+                                    @Fmt.Cell(r.Cells[i])
+                                }
+                            </td>
+                        }
                         @if (Model.ShowActions)
                         {
                             <td class="col-act">

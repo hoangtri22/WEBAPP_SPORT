@@ -4,7 +4,16 @@
     ViewData["Title"] = M.Code;
     var c = Model.Customer;
     var emp = Model.EmployeeName;
+    bool isInvoicePage = ViewBag.Menu == "invoices";
     var statuses = new[] { ("cho_xac_nhan", "Chờ xác nhận"), ("dang_chuan_bi", "Đang chuẩn bị"), ("dang_giao", "Đang giao"), ("da_giao", "Đã giao"), ("da_huy", "Đã hủy") };
+}
+@if (isInvoicePage)
+{
+    <link rel="stylesheet" href="~/css/invoices.css" asp-append-version="true" />
+}
+@if (isInvoicePage)
+{
+    @:<div class="invoice-detail" data-detail-url="@Url.Action("Detail", "Orders", new { id = M.Code, from = "invoices" })">
 }
 @if (ViewBag.Menu == "invoices")
 {
@@ -69,9 +78,14 @@ else
 </div>
 
 <section class="card">
-    <div class="card-title">Chi tiết đơn hàng</div>
+    <div class="card-title">@(isInvoicePage ? "Chi tiết sản phẩm" : "Chi tiết đơn hàng")</div>
     <div class="table-wrap">
-        <table class="tbl">
+        <table class="tbl @(isInvoicePage ? "invoice-lines" : "")">
+            @if (isInvoicePage)
+            {
+                <caption class="invoice-caption">Danh sách sản phẩm của hóa đơn @M.Code · Đơn vị tiền: VNĐ</caption>
+                <colgroup><col class="invoice-product" /><col class="invoice-quantity" /><col class="invoice-price" /><col class="invoice-discount" /><col class="invoice-amount" /></colgroup>
+            }
             <thead><tr><th>Sản phẩm</th><th class="r">Số lượng</th><th class="r">Đơn giá</th><th class="r">Giảm giá</th><th class="r">Thành tiền</th></tr></thead>
             <tbody>
                 @foreach (var l in M.Lines)
@@ -88,3 +102,7 @@ else
         <div class="total"><span>Tổng thanh toán</span><span>@Fmt.Money(M.Total)</span></div>
     </div>
 </section>
+@if (isInvoicePage)
+{
+    @:</div>
+}

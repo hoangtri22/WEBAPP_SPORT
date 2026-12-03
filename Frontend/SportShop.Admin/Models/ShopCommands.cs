@@ -1035,8 +1035,13 @@ public class ShopCommands
             else if (legacyType == "theo_voucher" && f.S("d_voucher") is { Length: > 0 } lv) vcRows.Add((lv.Trim().ToUpperInvariant(), legacyPct));
         }
 
-        if (spRows.Count + dhRows.Count + vcRows.Count == 0)
-            throw new UserError("Vui lòng cấu hình ít nhất 1 ưu đãi (theo sản phẩm, theo mức hóa đơn hoặc mã voucher).");
+        // Mỗi chương trình phải có đủ 3 loại khuyến mãi: giảm theo sản phẩm, theo mức tiền hóa đơn và mã voucher.
+        var missing = new List<string>(3);
+        if (spRows.Count == 0) missing.Add("giảm theo sản phẩm");
+        if (dhRows.Count == 0) missing.Add("giảm theo mức tiền hóa đơn");
+        if (vcRows.Count == 0) missing.Add("mã voucher");
+        if (missing.Count > 0)
+            throw new UserError("Chương trình khuyến mãi phải có đủ 3 loại ưu đãi. Còn thiếu: " + string.Join(", ", missing) + ".");
 
         foreach (var vc in vcRows)
             if (c.ExecuteScalar<int>("SELECT COUNT(*) FROM KM_THEO_VOUCHER WHERE ma_voucher=@code AND ma_ctkm<>@id", new { code = vc.Code, id }, tx) > 0)

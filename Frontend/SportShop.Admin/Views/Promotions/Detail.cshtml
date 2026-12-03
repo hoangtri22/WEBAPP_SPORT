@@ -3,6 +3,19 @@
     ViewData["Title"] = Model.Promotion.Name;
 }
 <a class="back" asp-action="Index" asp-route-id="@Model.Promotion.Id">@Icons.Svg("arrow-left", 16) Khuyến mãi &amp; Marketing</a>
-<div class="promo-detail-standalone">
+<div class="promo-detail-standalone" id="promoDetailPage">
     <partial name="_DetailPane" model="Model" />
 </div>
+
+@section Scripts {
+<script>
+// Trang chi tiết chương trình mở riêng: đổi tab Ưu đãi / Đơn đã áp dụng / Thông báo gắn kèm như ở khung bên phải trang Khuyến mãi.
+document.getElementById('promoDetailPage').addEventListener('click', function (e) {
+    var tab = e.target.closest('.pm-tab');
+    if (!tab) return;
+    var pane = tab.closest('.pm-tabs-card');
+    pane.querySelectorAll('.pm-tab').forEach(function (t) { t.classList.toggle('on', t === tab); t.setAttribute('aria-selected', t === tab ? 'true' : 'false'); });
+    pane.querySelectorAll('.pm-panel').forEach(function (p) { p.hidden = p.dataset.tab !== tab.dataset.tab; });
+});
+</script>
+}

@@ -2,38 +2,43 @@
 @model PromotionsIndexVm
 @{
     ViewData["Title"] = "Khuyến mãi & Marketing";
-    int allCount = Model.Promotions.Count;
-    int activeCount = Model.Promotions.Count(p => PromotionsController.StatusKey(p) == "dang_dien_ra");
-    int upcomingCount = Model.Promotions.Count(p => PromotionsController.StatusKey(p) == "sap_dien_ra");
-    int expiredCount = Model.Promotions.Count(p => PromotionsController.StatusKey(p) == "het_han");
-    int stoppedCount = Model.Promotions.Count(p => PromotionsController.StatusKey(p) == "ngung");
+    (string Key, string Label)[] tiles = [("", "Tất cả"), ("dang_dien_ra", "Đang diễn ra"), ("sap_dien_ra", "Sắp diễn ra"), ("het_han", "Hết hạn"), ("ngung", "Đã ngừng")];
+    // Số chương trình theo trạng thái; khóa rỗng là tất cả.
+    int CountOf(string key) => key == "" ? Model.Promotions.Count : Model.Promotions.Count(p => PromotionsController.StatusKey(p) == key);
 }
 
-<div class="page-head">
+<div class="page-head pm-head">
     <div>
         <div class="eyebrow">KHUYẾN MÃI &amp; MARKETING</div>
         <h1 class="page-title">Chương trình khuyến mãi</h1>
-        <p class="page-sub">Mỗi chương trình quản lý đồng thời 3 nhóm ưu đãi: giảm trực tiếp theo sản phẩm, theo mức tiền hóa đơn và mã voucher.</p>
+        <p class="page-sub">Mỗi chương trình gồm đủ 3 nhóm ưu đãi: giảm theo sản phẩm, theo mức tiền hóa đơn và mã voucher.</p>
     </div>
     <div class="head-actions">
+        <a class="btn-outline" href="#campaigns">@Icons.Svg("send", 18) Chiến dịch thông báo</a>
         <button type="button" class="btn-primary" data-crud="create" data-entity="promotion">@Icons.Svg("plus", 18) Thêm chương trình</button>
     </div>
 </div>
 
+<div class="pm-tiles" id="promoChips" role="group" aria-label="Lọc theo trạng thái">
+    @foreach (var t in tiles)
+    {
+        bool on = Model.InitialStatus == t.Key;
+        <button type="button" class="pm-tile@(on ? " on" : "")" data-status="@t.Key" aria-pressed="@(on ? "true" : "false")">
+            <span class="pm-tile-label"><i class="st-@(t.Key == "" ? "all" : t.Key)"></i>@t.Label</span>
+            <b>@CountOf(t.Key)</b>
+        </button>
+    }
+</div>
+
 <div class="promo-workspace">
-    <aside class="card promo-master" aria-label="Danh sách chương trình khuyến mãi">
+    <aside class="card promo-master" aria-label="Danh sách chương trình">
         <div class="promo-master-top">
+            <label for="promoSearch" class="pm-search-label">Tìm chương trình</label>
             <label class="search promo-search">
                 @Icons.Svg("search", 17)
-                <input id="promoSearch" type="search" value="@Model.InitialQuery" placeholder="Tìm tên chương trình, mã voucher, SP..." autocomplete="off" />
+                <input id="promoSearch" type="search" value="@Model.InitialQuery" placeholder="Tên chương trình, mã voucher, sản phẩm…" autocomplete="off" />
             </label>
-            <div class="promo-chips" id="promoChips">
-                <button type="button" class="promo-chip@(string.IsNullOrEmpty(Model.InitialStatus) ? " on" : "")" data-status="">Tất cả <span>@allCount</span></button>
-                <button type="button" class="promo-chip@(Model.InitialStatus == "dang_dien_ra" ? " on" : "")" data-status="dang_dien_ra">Đang diễn ra <span>@activeCount</span></button>
-                <button type="button" class="promo-chip@(Model.InitialStatus == "sap_dien_ra" ? " on" : "")" data-status="sap_dien_ra">Sắp diễn ra <span>@upcomingCount</span></button>
-                <button type="button" class="promo-chip@(Model.InitialStatus == "het_han" ? " on" : "")" data-status="het_han">Hết hạn <span>@expiredCount</span></button>
-                <button type="button" class="promo-chip@(Model.InitialStatus == "ngung" ? " on" : "")" data-status="ngung">Đã ngừng <span>@stoppedCount</span></button>
-            </div>
+            <span class="pm-caption" id="promoCaption">@Model.Promotions.Count chương trình</span>
         </div>
 
         <div class="promo-list" id="promoList">
@@ -41,19 +46,19 @@
             {
                 var stKey = PromotionsController.StatusKey(p);
                 bool isSel = Model.Selected?.Id == p.Id;
-                var hay = $"{p.Name} {p.Type} {p.Discount}".ToLowerInvariant();
-                <a class="promo-item@(isSel ? " active" : "")" href="@Url.Action("Index", new { id = p.Id })"
+                var hay = string.Join(" ", new[] { p.Name, p.Discount }.Concat(p.VoucherItems.Select(v => v.Code)).Concat(p.Products.Select(x => x.ProductName))).ToLowerInvariant();
+                <a class="promo-item@(isSel ? " active" : "")" href="@Url.Action("Index", new { id = p.Id })" aria-current="@(isSel ? "true" : "false")"
                    data-id="@p.Id" data-status="@stKey" data-search="@hay">
-                    <div class="promo-item-top">
+                    <span class="promo-item-top">
                         <strong class="promo-item-name">@p.Name</strong>
                         @Fmt.Cell(PromotionsController.StatusOf(p))
-                    </div>
-                    <div class="promo-item-meta">@p.Start.ToString("dd/MM/yyyy") – @p.End.ToString("dd/MM/yyyy") · @p.Type</div>
-                    <div class="promo-badges">
-                        <span class="p-cnt@(p.Products.Count > 0 ? " has" : "")">SP: <b>@p.Products.Count</b></span>
-                        <span class="p-cnt@(p.Tiers.Count > 0 ? " has" : "")">Mức đơn: <b>@p.Tiers.Count</b></span>
-                        <span class="p-cnt@(p.VoucherItems.Count > 0 ? " has" : "")">Voucher: <b>@p.VoucherItems.Count</b></span>
-                    </div>
+                    </span>
+                    <span class="promo-item-meta">@Icons.Svg("calendar", 14) @p.Start.ToString("dd/MM") – @p.End.ToString("dd/MM/yyyy") · @PromotionsController.KindLabel(p)</span>
+                    <span class="promo-badges">
+                        <span class="p-cnt@(p.Products.Count > 0 ? " has" : "")">Sản phẩm @p.Products.Count</span>
+                        <span class="p-cnt@(p.Tiers.Count > 0 ? " has" : "")">Mức đơn @p.Tiers.Count</span>
+                        <span class="p-cnt@(p.VoucherItems.Count > 0 ? " has" : "")">Voucher @p.VoucherItems.Count</span>
+                    </span>
                 </a>
             }
             @if (Model.Promotions.Count == 0)
@@ -62,7 +67,7 @@
             }
             else
             {
-                <div class="promo-empty-list" id="promoFilterEmpty" hidden>Không có chương trình nào khớp bộ lọc.</div>
+                <div class="promo-empty-list" id="promoFilterEmpty" hidden>Không có chương trình phù hợp.</div>
             }
         </div>
     </aside>
@@ -74,45 +79,76 @@
         }
         else
         {
-            <section class="card pad promo-empty-inline">Chọn một chương trình khuyến mãi ở cột bên trái để xem chi tiết.</section>
+            <section class="card pad promo-empty-inline">Chọn một chương trình ở cột bên trái để xem chi tiết.</section>
         }
     </main>
 </div>
 
-<div class="promo-campaigns">
-    <partial name="_Section" model="Model.CampaignSection" view-data='new ViewDataDictionary(ViewData) { ["id"] = "campaigns" }' />
-</div>
+<section class="card pm-campaigns" id="campaigns" aria-label="Chiến dịch thông báo">
+    <div class="pm-camp-head">
+        <div>
+            <h2>Chiến dịch thông báo</h2>
+            <p>Gửi ưu đãi đến khách hàng qua Email, SMS hoặc thông báo trong app.</p>
+        </div>
+        <div class="pm-camp-tools">
+            <div class="pm-seg" role="group" aria-label="Lọc theo kênh gửi" id="campChannels">
+                @foreach (var ch in new[] { "Tất cả", "Email", "SMS", "App" })
+                {
+                    <button type="button" class="@(ch == "Tất cả" ? "on" : "")" data-channel="@(ch == "Tất cả" ? "" : ch)" aria-pressed="@(ch == "Tất cả" ? "true" : "false")">@ch</button>
+                }
+            </div>
+            <button type="button" class="btn-primary" data-crud="create" data-entity="campaign">@Icons.Svg("plus", 18) Tạo chiến dịch</button>
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table class="tbl pm-camp-tbl" id="campTable">
+            <thead><tr><th>Chiến dịch</th><th>Kênh</th><th>Nhóm khách</th><th>Người tạo</th><th>Trạng thái</th><th class="r">Thao tác</th></tr></thead>
+            <tbody>
+                @foreach (var c in Model.Campaigns)
+                {
+                    <tr data-channel="@c.Channel" data-peek="@Url.Action("CampaignDetail", new { id = c.Id })">
+                        <td><b>@c.Title</b><span class="pm-camp-prog">@Icons.Svg("tag", 13) @c.Promotion</span></td>
+                        <td><span class="pm-chan">@Icons.Svg(c.Channel switch { "Email" => "mail", "SMS" => "message-square", _ => "smartphone" }, 14) @c.Channel</span></td>
+                        <td>@c.Group</td>
+                        <td>@c.Creator</td>
+                        <td>@Fmt.Cell(c.Sent ? "[g]Đã gửi" : "[x]Nháp")</td>
+                        <td class="r pm-acts">
+                            <button type="button" class="act" data-crud="edit" data-entity="campaign" data-id="@c.Id" title="Sửa chiến dịch">@Icons.Svg("pencil", 16)</button>
+                            <button type="button" class="act" data-crud="delete" data-entity="campaign" data-id="@c.Id" data-name="@c.Title" title="Xóa chiến dịch">@Icons.Svg("trash", 16)</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        @if (Model.Campaigns.Count == 0) { <div class="empty">Chưa có chiến dịch thông báo nào.</div> }
+    </div>
+</section>
 
+@section Scripts {
 <script>
+// Trang Khuyến mãi: lọc danh sách theo ô trạng thái và ô tìm, chuyển chương trình bằng /Promotions/DetailPane không tải lại trang, đổi tab trong khung chi tiết, lọc bảng chiến dịch theo kênh.
 (function () {
-    var searchInput = document.getElementById('promoSearch');
-    var chips = document.getElementById('promoChips');
-    var list = document.getElementById('promoList');
-    var emptyFilter = document.getElementById('promoFilterEmpty');
-    var detailHost = document.getElementById('promoDetailHost');
+    var searchInput = document.getElementById('promoSearch'), tiles = document.getElementById('promoChips'), list = document.getElementById('promoList');
+    var emptyFilter = document.getElementById('promoFilterEmpty'), caption = document.getElementById('promoCaption'), detailHost = document.getElementById('promoDetailHost');
     if (!list || !detailHost) return;
+    var curStatus = (tiles && tiles.querySelector('.pm-tile.on') || {}).dataset ? tiles.querySelector('.pm-tile.on').dataset.status : '';
 
-    var curStatus = (chips && chips.querySelector('.promo-chip.on') ? chips.querySelector('.promo-chip.on').dataset.status : '') || '';
-
+    // Ẩn hiện thẻ chương trình theo trạng thái đang chọn và từ khóa.
     function applyFilter() {
-        var q = (searchInput ? searchInput.value : '').trim().toLowerCase();
-        var visible = 0;
+        var q = (searchInput ? searchInput.value : '').trim().toLowerCase(), visible = 0;
         list.querySelectorAll('.promo-item').forEach(function (el) {
-            var okStatus = !curStatus || el.dataset.status === curStatus;
-            var okText = !q || (el.dataset.search || '').indexOf(q) >= 0;
-            el.hidden = !(okStatus && okText);
+            el.hidden = !((!curStatus || el.dataset.status === curStatus) && (!q || (el.dataset.search || '').indexOf(q) >= 0));
             if (!el.hidden) visible++;
         });
-        if (emptyFilter) emptyFilter.hidden = visible > 0 || !list.querySelector('.promo-item');
+        if (emptyFilter) emptyFilter.hidden = visible > 0;
+        if (caption) caption.textContent = visible + ' chương trình';
     }
-
     if (searchInput) searchInput.addEventListener('input', applyFilter);
-    if (chips) chips.addEventListener('click', function (e) {
-        var chip = e.target.closest('.promo-chip');
-        if (!chip) return;
-        chips.querySelectorAll('.promo-chip').forEach(function (c) { c.classList.remove('on'); });
-        chip.classList.add('on');
-        curStatus = chip.dataset.status || '';
+    if (tiles) tiles.addEventListener('click', function (e) {
+        var tile = e.target.closest('.pm-tile');
+        if (!tile) return;
+        tiles.querySelectorAll('.pm-tile').forEach(function (c) { c.classList.toggle('on', c === tile); c.setAttribute('aria-pressed', c === tile ? 'true' : 'false'); });
+        curStatus = tile.dataset.status || '';
         applyFilter();
     });
     applyFilter();
@@ -122,19 +158,32 @@
         var item = e.target.closest('.promo-item');
         if (!item) return;
         e.preventDefault();
-        var id = item.dataset.id;
-        list.querySelectorAll('.promo-item').forEach(function (x) { x.classList.remove('active'); });
-        item.classList.add('active');
-        fetch('/Promotions/DetailPane/' + encodeURIComponent(id), { credentials: 'same-origin' })
+        list.querySelectorAll('.promo-item').forEach(function (x) { x.classList.toggle('active', x === item); x.setAttribute('aria-current', x === item ? 'true' : 'false'); });
+        fetch('/Promotions/DetailPane/' + encodeURIComponent(item.dataset.id), { credentials: 'same-origin' })
             .then(function (r) { if (!r.ok) throw new Error(); return r.text(); })
             .then(function (html) {
                 detailHost.innerHTML = html;
                 if (typeof pagePlainTables === 'function') pagePlainTables(detailHost);
-                var u = new URL(location.href);
-                u.searchParams.set('id', id);
-                history.replaceState(null, '', u.pathname + u.search);
+                history.replaceState(null, '', location.pathname + '?id=' + item.dataset.id);
             })
             .catch(function () { location.href = item.href; });
     });
+
+    detailHost.addEventListener('click', function (e) {
+        var tab = e.target.closest('.pm-tab');
+        if (!tab) return;
+        var pane = tab.closest('.pm-tabs-card');
+        pane.querySelectorAll('.pm-tab').forEach(function (t) { t.classList.toggle('on', t === tab); t.setAttribute('aria-selected', t === tab ? 'true' : 'false'); });
+        pane.querySelectorAll('.pm-panel').forEach(function (p) { p.hidden = p.dataset.tab !== tab.dataset.tab; });
+    });
+
+    var channels = document.getElementById('campChannels');
+    if (channels) channels.addEventListener('click', function (e) {
+        var b = e.target.closest('button');
+        if (!b) return;
+        channels.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+        document.querySelectorAll('#campTable tbody tr').forEach(function (tr) { tr.hidden = !!b.dataset.channel && tr.dataset.channel !== b.dataset.channel; });
+    });
 })();
 </script>
+}

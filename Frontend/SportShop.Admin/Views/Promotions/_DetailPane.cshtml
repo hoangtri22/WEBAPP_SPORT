@@ -2,183 +2,188 @@
 @model PromotionDetailVm
 @{
     var M = Model.Promotion;
+    var missing = M.MissingGroups;
+    var now = DateTime.Now;
+    double total = Math.Max(1, (M.End - M.Start).TotalMinutes);
+    int progress = (int)Math.Round(Math.Clamp((now - M.Start).TotalMinutes / total, 0, 1) * 100);
+    string key = PromotionsController.StatusKey(M);
+    // Ghi chú thời gian dưới thanh tiến độ theo trạng thái chương trình.
+    string TimeNote() => key switch
+    {
+        "sap_dien_ra" => $"Bắt đầu sau {Math.Max(1, (int)Math.Ceiling((M.Start - now).TotalDays))} ngày",
+        "dang_dien_ra" => $"Còn {Math.Max(0, (int)Math.Ceiling((M.End - now).TotalDays))} ngày",
+        "ngung" => "Đã ngừng",
+        _ => $"Đã kết thúc {Math.Max(0, (int)(now - M.End).TotalDays)} ngày trước",
+    };
+    decimal maxPct = M.Tiers.Count == 0 ? 1 : Math.Max(1, M.Tiers.Max(t => t.DiscountPercent));
+    string cap = M.MaxDiscount is decimal mx ? Fmt.Money(mx) : "Không giới hạn";
+    (int No, string Title, int Count, string Unit)[] groups = [(1, "Theo sản phẩm", M.Products.Count, "sản phẩm"), (2, "Theo mức hóa đơn", M.Tiers.Count, "mức giảm"), (3, "Mã voucher", M.VoucherItems.Count, "mã")];
 }
-<section class="card pad promo-head-card">
-    <div class="promo-head">
-        <div>
-            <div class="eyebrow">CHƯƠNG TRÌNH KHUYẾN MÃI</div>
-            <h2 class="promo-title">@M.Name</h2>
+<section class="card pm-summary">
+    <div class="pm-sum-top">
+        <div class="pm-sum-title">
             <div class="promo-tags">
                 @Fmt.Cell(PromotionsController.StatusOf(M))
-                <span class="pill p-t"><i></i>@M.Type</span>
+                <span class="pm-kind@(missing.Count > 0 ? " warn" : "")">@PromotionsController.KindLabel(M)</span>
             </div>
+            <h2 class="promo-title">@M.Name</h2>
         </div>
         <div class="head-actions">
             <button type="button" class="btn-outline" data-crud="edit" data-entity="promotion" data-id="@M.Id">@Icons.Svg("pencil", 16) Chỉnh sửa</button>
             @if (M.Status == "ngung")
             {
-                <button type="button" class="btn-primary" data-act="restore_promotion" data-id="@M.Id">@Icons.Svg("rotate-ccw", 16) Khôi phục</button>
+                <button type="button" class="btn-primary" data-act="restore_promotion" data-id="@M.Id" data-confirm="Khôi phục chương trình &quot;@M.Name&quot;?">@Icons.Svg("rotate-ccw", 16) Khôi phục</button>
             }
-            else
+            else if (key != "het_han")
             {
-                <button type="button" class="btn-danger" data-crud="delete" data-entity="promotion" data-id="@M.Id" data-name="@M.Name" data-warn="Chương trình sẽ chuyển sang trạng thái Đã ngừng.">@Icons.Svg("trash", 16) Ngừng</button>
+                <button type="button" class="btn-danger" data-crud="delete" data-entity="promotion" data-id="@M.Id" data-name="@M.Name" data-warn="Chương trình sẽ chuyển sang trạng thái Đã ngừng.">@Icons.Svg("pause-circle", 16) Ngừng chương trình</button>
             }
         </div>
     </div>
 
-    <dl class="kv promo-kv">
-        <dt>Thời gian áp dụng</dt><dd>@Fmt.DateTimeS(M.Start) – @Fmt.DateTimeS(M.End)</dd>
-        <dt>Giảm tối đa cấp đơn</dt><dd>@(M.MaxDiscount is decimal mx ? Fmt.Money(mx) : "Không giới hạn")</dd>
-        <dt>Hạng áp dụng</dt><dd>@PromotionsController.TierLabel(M.Tier)</dd>
-        <dt>Lượt dùng cấp đơn</dt><dd>@M.Uses@(M.Limit is int lim ? $" / {lim}" : " (không giới hạn)")</dd>
-        <dt>Tối đa mỗi khách</dt><dd>@(M.PerCustomer is int pc ? $"{pc} lần" : "Không giới hạn")</dd>
-    </dl>
-</section>
-
-<section class="card promo-block">
-    <div class="promo-block-head">
-        <h3 class="card-h">1. Khuyến mãi theo sản phẩm</h3>
-        <span class="promo-count">@M.Products.Count SP</span>
+    <div class="pm-time">
+        <div class="pm-time-row">
+            <span><b>@M.Start.ToString("dd/MM/yyyy HH:mm")</b> → <b>@M.End.ToString("dd/MM/yyyy HH:mm")</b></span>
+            <span class="muted">@TimeNote()</span>
+        </div>
+        <div class="pm-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@progress" aria-label="Tiến độ thời gian chương trình"><i class="@(key == "dang_dien_ra" ? "on" : "")" style="width: @progress%"></i></div>
     </div>
-    @if (M.Products.Count == 0)
-    {
-        <p class="promo-empty-inline">Chưa cấu hình sản phẩm giảm trực tiếp — bấm <b>Chỉnh sửa</b> để bổ sung.</p>
-    }
-    else
-    {
-        <div class="table-wrap">
-            <table class="tbl">
-                <thead><tr><th>Sản phẩm</th><th>Danh mục</th><th class="r">Giá gốc</th><th class="r">Giảm</th><th class="r">Giá sau giảm</th></tr></thead>
-                <tbody>
-                    @foreach (var sp in M.Products)
-                    {
-                        <tr>
-                            <td><a class="cell-link" asp-controller="Products" asp-action="Detail" asp-route-id="@sp.ProductId">@sp.ProductName</a></td>
-                            <td>@sp.Category</td>
-                            <td class="r">@Fmt.Money(sp.OriginalPrice)</td>
-                            <td class="r"><span class="pill p-r">-@Fmt.Pct(sp.DiscountPercent)</span></td>
-                            <td class="r"><strong>@Fmt.Money(sp.SalePrice)</strong></td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    }
-</section>
 
-<section class="card promo-block">
-    <div class="promo-block-head">
-        <h3 class="card-h">2. Khuyến mãi theo mức tiền hóa đơn</h3>
-        <span class="promo-count">@M.Tiers.Count mức</span>
+    <div class="pm-stats">
+        <div><small>Giảm tối đa / đơn</small><b>@cap</b></div>
+        <div><small>Hạng áp dụng</small><b>@PromotionsController.TierLabel(M.Tier)</b></div>
+        <div><small>Lượt đã dùng</small><b>@M.Uses.ToString("N0")</b><small>@(M.Limit is int lim ? $"Giới hạn {lim:N0} lượt" : "Không giới hạn")</small></div>
+        <div><small>Tối đa mỗi khách</small><b>@(M.PerCustomer is int pc ? $"{pc} lần" : "Không giới hạn")</b></div>
     </div>
-    @if (M.Tiers.Count == 0)
-    {
-        <p class="promo-empty-inline">Chưa cấu hình mức tiền hóa đơn — bấm <b>Chỉnh sửa</b> để bổ sung.</p>
-    }
-    else
-    {
-        <div class="table-wrap">
-            <table class="tbl">
-                <thead><tr><th>Đơn hàng từ</th><th class="r">Mức giảm</th><th class="r">Trần giảm tối đa</th></tr></thead>
-                <tbody>
-                    @foreach (var t in M.Tiers)
-                    {
-                        <tr>
-                            <td><strong>Từ @Fmt.Money(t.Threshold)</strong></td>
-                            <td class="r"><span class="pill p-b">-@Fmt.Pct(t.DiscountPercent)</span></td>
-                            <td class="r">@(M.MaxDiscount is decimal cap ? Fmt.Money(cap) : "Không giới hạn")</td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    }
 </section>
 
-<section class="card promo-block">
-    <div class="promo-block-head">
-        <h3 class="card-h">3. Khuyến mãi theo voucher</h3>
-        <span class="promo-count">@M.VoucherItems.Count mã</span>
+<section class="card pm-tabs-card">
+    <div class="pm-tabs" role="tablist" aria-label="Nội dung chương trình">
+        <button type="button" role="tab" class="pm-tab on" data-tab="offers" aria-selected="true">Ưu đãi <span>@(M.Products.Count + M.Tiers.Count + M.VoucherItems.Count)</span></button>
+        <button type="button" role="tab" class="pm-tab" data-tab="orders" aria-selected="false">Đơn đã áp dụng <span>@Model.AppliedOrders.Count</span></button>
+        <button type="button" role="tab" class="pm-tab" data-tab="notify" aria-selected="false">Thông báo gắn kèm <span>@Model.Campaigns.Count</span></button>
     </div>
-    @if (M.VoucherItems.Count == 0)
-    {
-        <p class="promo-empty-inline">Chưa cấu hình mã voucher — bấm <b>Chỉnh sửa</b> để bổ sung.</p>
-    }
-    else
-    {
-        <div class="table-wrap">
-            <table class="tbl">
-                <thead><tr><th>Mã voucher</th><th class="r">Mức giảm</th><th>Điều kiện áp dụng</th></tr></thead>
-                <tbody>
-                    @foreach (var v in M.VoucherItems)
-                    {
-                        <tr>
-                            <td><code class="code">@v.Code</code></td>
-                            <td class="r"><span class="pill p-o">-@Fmt.Pct(v.DiscountPercent)</span></td>
-                            <td>@PromotionsController.TierLabel(M.Tier)@(M.PerCustomer is int vlim ? $" · tối đa {vlim} lần/khách" : "")</td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    }
-</section>
 
-<section class="card promo-block">
-    <div class="promo-block-head">
-        <h3 class="card-h">Đơn hàng đã áp dụng</h3>
-        <span class="promo-count">@Model.AppliedOrders.Count đơn</span>
+    <div class="pm-panel" data-tab="offers" role="tabpanel">
+        @if (missing.Count > 0)
+        {
+            <div class="pm-warn" role="alert">@Icons.Svg("alert-triangle", 18) <span>Chương trình chưa đủ 3 loại ưu đãi theo quy định, còn thiếu: <b>@string.Join(", ", missing)</b>. Bấm <b>Chỉnh sửa</b> để bổ sung.</span></div>
+        }
+        <div class="pm-groups">
+            @foreach (var g in groups)
+            {
+                <div class="pm-group@(g.Count > 0 ? " on" : "")">
+                    <span class="pm-group-top"><small>NHÓM @g.No</small><em>@(g.Count > 0 ? "Đang dùng" : "Còn thiếu")</em></span>
+                    <b>@g.Title</b>
+                    <small>@(g.Count > 0 ? $"{g.Count} {g.Unit} đang cấu hình" : "Chưa cấu hình")</small>
+                </div>
+            }
+        </div>
+
+        <h3 class="pm-h">1. Giảm trực tiếp theo sản phẩm</h3>
+        @if (M.Products.Count == 0)
+        {
+            <div class="pm-empty"><span>Chưa cấu hình sản phẩm giảm trực tiếp.</span><button type="button" class="link-btn" data-crud="edit" data-entity="promotion" data-id="@M.Id">+ Thêm sản phẩm</button></div>
+        }
+        else
+        {
+            <div class="table-wrap pm-box">
+                <table class="tbl mini pm-tbl">
+                    <thead><tr><th>Sản phẩm</th><th class="r">Giá gốc</th><th class="c">Mức giảm</th><th class="r">Giá sau giảm</th></tr></thead>
+                    <tbody>
+                        @foreach (var sp in M.Products)
+                        {
+                            <tr>
+                                <td><a class="cell-link" asp-controller="Products" asp-action="Detail" asp-route-id="@sp.ProductId"><b>@sp.ProductName</b></a><small class="pm-sub">@sp.Category · Mã SP @sp.ProductId</small></td>
+                                <td class="r pm-old">@Fmt.Money(sp.OriginalPrice)</td>
+                                <td class="c"><span class="pm-pct">-@Fmt.Pct(sp.DiscountPercent)</span></td>
+                                <td class="r"><b>@Fmt.Money(sp.SalePrice)</b></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        <h3 class="pm-h">2. Giảm theo mức tiền hóa đơn</h3>
+        @if (M.Tiers.Count == 0)
+        {
+            <div class="pm-empty"><span>Chưa cấu hình mức giảm theo hóa đơn.</span><button type="button" class="link-btn" data-crud="edit" data-entity="promotion" data-id="@M.Id">+ Thêm mức</button></div>
+        }
+        else
+        {
+            <div class="pm-tiers pm-box">
+                @foreach (var t in M.Tiers.OrderBy(t => t.Threshold))
+                {
+                    <div class="pm-tier">
+                        <span class="pm-tier-min"><small>Đơn từ</small><b>@Fmt.Money(t.Threshold)</b></span>
+                        <span class="pm-tier-bar"><span><i style="width: @((t.DiscountPercent / maxPct * 100).ToString("0", System.Globalization.CultureInfo.InvariantCulture))%"></i></span><span class="pm-pct">-@Fmt.Pct(t.DiscountPercent)</span></span>
+                        <span class="pm-tier-cap"><small>Trần giảm</small><b>@cap</b></span>
+                    </div>
+                }
+            </div>
+        }
+
+        <h3 class="pm-h">3. Mã voucher</h3>
+        @if (M.VoucherItems.Count == 0)
+        {
+            <div class="pm-empty"><span>Chưa cấu hình mã voucher.</span><button type="button" class="link-btn" data-crud="edit" data-entity="promotion" data-id="@M.Id">+ Thêm mã</button></div>
+        }
+        else
+        {
+            <div class="pm-vouchers">
+                @foreach (var v in M.VoucherItems)
+                {
+                    <div class="pm-coupon">
+                        <span class="pm-coupon-val"><b>@Fmt.Pct(v.DiscountPercent)</b><small>GIẢM</small></span>
+                        <span class="pm-coupon-body">
+                            <code>@v.Code</code>
+                            <small>@PromotionsController.TierLabel(M.Tier) · tối đa @cap</small>
+                            <small>@(M.PerCustomer is int vlim ? $"Mỗi khách tối đa {vlim} lần" : "Không giới hạn lượt mỗi khách")</small>
+                        </span>
+                    </div>
+                }
+            </div>
+        }
     </div>
-    @if (Model.AppliedOrders.Count == 0)
-    {
-        <p class="promo-empty-inline">Chưa có đơn hàng nào áp dụng chương trình này.</p>
-    }
-    else
-    {
-        <div class="table-wrap">
-            <table class="tbl">
-                <thead><tr><th>Mã đơn</th><th>Khách hàng</th><th>Ngày đặt</th><th>Loại áp dụng</th><th class="r">Tiền giảm</th><th class="r">Thanh toán</th><th>Trạng thái</th></tr></thead>
-                <tbody>
-                    @foreach (var o in Model.AppliedOrders)
-                    {
-                        <tr>
-                            <td><a class="code" asp-controller="Orders" asp-action="Detail" asp-route-id="@o.OrderId">@o.Code</a></td>
-                            <td><a class="cell-link" asp-controller="Customers" asp-action="Detail" asp-route-id="@o.CustomerId">@o.CustomerName</a></td>
-                            <td>@Fmt.DateTimeDot(o.Date)</td>
-                            <td>@(o.IsOrderLevel ? "Voucher / Mức đơn" : "Giảm trực tiếp SP")</td>
-                            <td class="r">@Fmt.Money(o.DiscountAmount)</td>
-                            <td class="r">@Fmt.Money(o.OrderTotal)</td>
-                            <td>@Fmt.Cell(Fmt.OrderStatus(o.OrderStatus))</td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    }
-</section>
 
-@if (Model.Campaigns.Count > 0)
-{
-    <section class="card promo-block">
-        <div class="promo-block-head">
-            <h3 class="card-h">Chiến dịch thông báo gắn kèm</h3>
-            <span class="promo-count">@Model.Campaigns.Count</span>
-        </div>
-        <div class="table-wrap">
-            <table class="tbl">
-                <thead><tr><th>Tiêu đề</th><th>Kênh gửi</th><th>Nhóm khách</th><th>Trạng thái</th></tr></thead>
-                <tbody>
-                    @foreach (var c in Model.Campaigns)
-                    {
-                        <tr>
-                            <td><a class="cell-link" asp-controller="Promotions" asp-action="CampaignDetail" asp-route-id="@c.Id">@c.Title</a></td>
-                            <td>@c.Channel</td>
-                            <td>@c.Group</td>
-                            <td>@Fmt.Cell(c.Sent ? "[g]Đã gửi" : "[x]Nháp")</td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    </section>
-}
+    <div class="pm-panel" data-tab="orders" role="tabpanel" hidden>
+        @if (Model.AppliedOrders.Count == 0)
+        {
+            <p class="pm-none">Chưa có đơn hàng nào áp dụng chương trình này.</p>
+        }
+        else
+        {
+            <div class="table-wrap pm-box">
+                <table class="tbl pm-tbl">
+                    <thead><tr><th>Mã đơn</th><th>Khách hàng</th><th>Ngày đặt</th><th>Loại áp dụng</th><th class="r">Tiền giảm</th><th class="r">Thanh toán</th></tr></thead>
+                    <tbody>
+                        @foreach (var o in Model.AppliedOrders)
+                        {
+                            <tr>
+                                <td><a class="code" asp-controller="Orders" asp-action="Detail" asp-route-id="@o.Code">@o.Code</a></td>
+                                <td><a class="cell-link" asp-controller="Customers" asp-action="Detail" asp-route-id="@o.CustomerId">@o.CustomerName</a></td>
+                                <td class="muted">@Fmt.DateTimeDot(o.Date)</td>
+                                <td><span class="pm-kind">@(o.IsOrderLevel ? "Voucher / Mức đơn" : "Giảm theo sản phẩm")</span></td>
+                                <td class="r pm-minus">−@Fmt.Money(o.DiscountAmount)</td>
+                                <td class="r"><b>@Fmt.Money(o.OrderTotal)</b></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+
+    <div class="pm-panel" data-tab="notify" role="tabpanel" hidden>
+        @foreach (var c in Model.Campaigns)
+        {
+            <a class="pm-notice" asp-controller="Promotions" asp-action="CampaignDetail" asp-route-id="@c.Id">
+                <span><b>@c.Title</b><small>@c.Channel · @c.Group · @c.Creator</small></span>
+                @Fmt.Cell(c.Sent ? "[g]Đã gửi" : "[x]Nháp")
+            </a>
+        }
+        @if (Model.Campaigns.Count == 0) { <p class="pm-none">Chưa có chiến dịch thông báo nào gắn với chương trình này.</p> }
+        <button type="button" class="link-btn" data-crud="create" data-entity="campaign">+ Tạo chiến dịch cho chương trình này</button>
+    </div>
+</section>

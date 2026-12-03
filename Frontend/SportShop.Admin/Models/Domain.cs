@@ -97,6 +97,8 @@ public record Promotion(
     public IReadOnlyList<PromoProductItem> Products => ProductItems ?? [];
     public IReadOnlyList<PromoOrderTier> Tiers => OrderTiers ?? [];
     public IReadOnlyList<PromoVoucherItem> VoucherItems => Vouchers ?? [];
+    // Các loại ưu đãi chương trình còn thiếu so với quy định phải có đủ 3 loại (sản phẩm, mức đơn, voucher).
+    public List<string> MissingGroups => [.. new[] { (Products.Count, "Sản phẩm"), (Tiers.Count, "Mức đơn"), (VoucherItems.Count, "Voucher") }.Where(g => g.Item1 == 0).Select(g => g.Item2)];
 }
 
 // Chiến dịch thông báo (CHIEN_DICH_THONG_BAO).

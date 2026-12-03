@@ -361,10 +361,30 @@ function initForm(form) {
         if (!body.children.length && addBtn) addBtn.click();
     });
 
+    // Biểu mẫu chương trình khuyến mãi: đếm số dòng từng nhóm ở thanh bước và đầu nhóm; nhóm còn trống được tô báo thiếu vì chương trình phải có đủ 3 nhóm.
+    function syncPromoCounts() {
+        form.querySelectorAll('.p-lines').forEach(function (sec) {
+            var n = sec.querySelectorAll('.p-rows .p-row').length, kind = sec.dataset.kind;
+            sec.classList.toggle('missing', n === 0);
+            sec.querySelectorAll('.js-pcount').forEach(function (b) { b.textContent = n; });
+            form.querySelectorAll('.p-steps [data-kind="' + kind + '"]').forEach(function (a) {
+                a.classList.toggle('missing', n === 0);
+                a.querySelector('.js-pcount').textContent = n;
+            });
+        });
+    }
+    form.querySelectorAll('.p-steps a').forEach(function (a) {
+        a.addEventListener('click', function (e) {
+            e.preventDefault();
+            var target = form.querySelector(a.getAttribute('href'));
+            if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            form.querySelectorAll('.p-steps a').forEach(function (x) { x.classList.toggle('on', x === a); });
+        });
+    });
     form.querySelectorAll('.p-lines').forEach(function (sec) {
         var rows = sec.querySelector('.p-rows'), tpl = sec.querySelector('.prow-tpl'),
             addBtn = sec.querySelector('.js-add-prow'), empty = sec.querySelector('.p-empty');
-        function syncEmpty() { if (empty) empty.hidden = rows.children.length > 0; }
+        function syncEmpty() { if (empty) empty.hidden = rows.children.length > 0; syncPromoCounts(); }
         function updateHint(row) {
             var hint = row.querySelector('.js-p-hint'), sel = row.querySelector('.js-p-sp'), pctEl = row.querySelector('.js-p-pct');
             if (!hint || !sel || !pctEl) return;

@@ -6,7 +6,7 @@ namespace SportShop.Admin.Controllers;
 // Quản lý khuyến mãi và chiến dịch; đọc qua ShopData, ghi qua ShopCommands.
 public class PromotionsController(ShopData db, ShopCommands cmd) : Controller
 {
-    // Giao diện Khuyến mãi & Marketing: bên trái là danh sách CTKM & tình trạng phát hành, bên phải là chi tiết đầy đủ 3 nhóm ưu đãi (SP, mức đơn, voucher); bên dưới là bảng Chiến dịch thông báo.
+    // Giao diện Khuyến mãi & Marketing: ô trạng thái kiêm bộ lọc, bên trái danh sách CTKM, bên phải chi tiết 3 nhóm ưu đãi (SP, mức đơn, voucher) theo tab; bên dưới là bảng Chiến dịch thông báo.
     public IActionResult Index(int? id = null, string? status = null, string? q = null)
     {
         ViewBag.Menu = "promotions";
@@ -15,23 +15,7 @@ public class PromotionsController(ShopData db, ShopCommands cmd) : Controller
             ?? promos.FirstOrDefault(p => StatusKey(p) == "dang_dien_ra")
             ?? promos.FirstOrDefault();
         var detail = selected == null ? null : BuildDetailVm(selected);
-
-        var campaigns = db.Campaigns.Select(c => new Row(
-            [c.Title, c.Channel, c.Group, c.Promotion, c.Creator, c.Sent ? "[g]Đã gửi" : "[x]Nháp"],
-            Url.Action(nameof(CampaignDetail), new { id = c.Id }), c.Id)).ToList();
-
-        var campaignSection = new TableSection
-        {
-            Heading = "Chiến dịch thông báo",
-            Columns = ["Tiêu đề", "Kênh gửi", "Nhóm khách", "Khuyến mãi gắn kèm", "Người tạo", "Trạng thái"],
-            Rows = campaigns,
-            AddLabel = "Tạo chiến dịch",
-            ShowActions = true,
-            Toolbar = false,
-            Entity = "campaign",
-        };
-
-        return View(new PromotionsIndexVm(promos, selected, detail, campaignSection, status ?? "", q ?? ""));
+        return View(new PromotionsIndexVm(promos, selected, detail, db.Campaigns, status ?? "", q ?? ""));
     }
 
     // Trả HTML khung chi tiết bên phải để chuyển nhanh giữa các CTKM mà không cần tải lại cả trang.
@@ -77,6 +61,9 @@ public class PromotionsController(ShopData db, ShopCommands cmd) : Controller
         "sap_dien_ra" => "[b]Sắp diễn ra",
         _ => "[g]Đang diễn ra",
     };
+
+    // Nhãn loại chương trình: đủ 3 nhóm ưu đãi theo quy định, hoặc ghi rõ nhóm còn thiếu.
+    public static string KindLabel(Promotion p) => p.MissingGroups is { Count: > 0 } miss ? "Thiếu " + string.Join(", ", miss).ToLowerInvariant() : "Đủ 3 nhóm ưu đãi";
 
     // Nhãn hạng thành viên áp dụng.
     public static string TierLabel(string? tier) => MemberTier.RequirementLabel(tier);

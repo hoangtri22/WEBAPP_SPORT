@@ -32,6 +32,7 @@ Script gốc `Backend/Database/sports_shop.sql` tạo schema `sports_shop` gồm
 | `009_payment_methods_cleanup.sql` | Chỉ giữ 5 phương thức thanh toán: COD, trả góp qua thẻ, chuyển khoản ngân hàng, ví điện tử, thẻ ATM / Visa / Mastercard |
 | `010_sample_orders_2025_2026.sql` | Đơn hàng mẫu 01/01/2025 đến 12/2026 dùng đủ 11 chương trình khuyến mãi (cần có CTKM 1–11), kèm hóa đơn, vận chuyển, phiếu nhập; chạy lại thì bỏ qua |
 | `011_sample_orders_2024.sql` | Đơn hàng mẫu năm 2024 (chưa có khuyến mãi) để dữ liệu đủ 3 năm 2024–2026; chạy sau `010`, chạy lại thì bỏ qua |
+| `012_ctkm_du_3_loai_uu_dai.sql` | Bổ sung giảm theo sản phẩm, mức hóa đơn và mã voucher còn thiếu để 11 chương trình khuyến mãi có sẵn đều đủ 3 loại ưu đãi; chạy lại được |
 
 Cột `BIEN_THE_SP.hinh_anh` ghi dạng `/images/ten-anh.jpg`, file đặt trong `Backend/Images`.
 
@@ -112,7 +113,7 @@ Kết quả và CSDL tạm nằm trong `.test-artifacts` (git bỏ qua). Không 
 Backend/
 ├── Database/
 │   ├── sports_shop.sql         # Tạo CSDL và dữ liệu demo
-│   └── Migrations/             # 001 đến 011
+│   └── Migrations/             # 001 đến 012
 ├── Images/                     # Ảnh sản phẩm
 ├── SportShop.Api/
 │   ├── Program.cs              # Khởi tạo và đăng ký dịch vụ

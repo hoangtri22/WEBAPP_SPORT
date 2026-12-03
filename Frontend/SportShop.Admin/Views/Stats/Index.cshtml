@@ -22,16 +22,20 @@
     string Link(string? from, string? to, string? g = null) => Url.Action("Index", new { kind = Model.Kind, from, to, group = g ?? Model.Group, top = Model.TopSort })!;
     var today = DateTime.Today;
     var quarterStart = new DateTime(today.Year, (today.Month - 1) / 3 * 3 + 1, 1);
-    (string Text, DateTime From, DateTime To)[] quick =
-    [
-        ("7 ngày", today.AddDays(-6), today), ("30 ngày", today.AddDays(-29), today),
-        ("Tháng này", new DateTime(today.Year, today.Month, 1), today), ("Quý này", quarterStart, today), ("Năm nay", new DateTime(today.Year, 1, 1), today),
-    ];
-    bool groupUsed = Model.Kind is "all" or "period" or "customer";
-    var years = Enumerable.Range(Model.FirstYear, Math.Max(1, today.Year - Model.FirstYear + 1)).Reverse().ToList();
-    int pickYear = Model.From.Year;
-    // Cuối kỳ hiển thị: không vượt quá hôm nay.
-    DateTime Cap(DateTime d) => d > today ? today : d;
+    // Ngày đầu của n kỳ gần nhất (tính cả kỳ hiện tại) theo kiểu xem tháng / quý / năm đang chọn.
+    DateTime StartOf(int n) => Model.Group switch
+    {
+        "year" => new DateTime(today.Year - n + 1, 1, 1),
+        "quarter" => quarterStart.AddMonths(-3 * (n - 1)),
+        _ => new DateTime(today.Year, today.Month, 1).AddMonths(-(n - 1)),
+    };
+    string unitText = Model.Group switch { "year" => "năm", "quarter" => "quý", _ => "tháng" };
+    // Các mốc chọn nhanh theo kiểu xem: 3, 6, 9 tháng; 3, 6, 9 quý; 1, 2, 3 năm. Chưa chọn ngày thì trang đang ở mốc 3 kỳ mặc định.
+    int[] quickCounts = Model.Group == "year" ? [1, 2, 3] : [3, 6, 9];
+    var quick = quickCounts.Select(n => (Text: $"{n} {unitText}", From: StartOf(n), On: Model.DatesChosen ? Model.From == StartOf(n) && Model.To == today : n == 3)).ToList();
+    bool customOn = Model.DatesChosen && !quick.Any(q => q.On);
+    // Nhãn ngắn trên thanh tab; tên đầy đủ của loại báo cáo vẫn dùng cho ghi chú bộ lọc, bản in và PDF.
+    string TabText(string key, string text) => key switch { "employee" => "Theo nhân viên", "product" => "Theo sản phẩm", _ => text };
     bool byQty = Model.TopSort == "qty";
     decimal topMax = Model.Top.Count == 0 ? 1 : Math.Max(1, byQty ? Model.Top.Max(p => p.Qty) : Model.Top.Max(p => p.Revenue));
 }
@@ -57,7 +61,7 @@
 <nav class="stat-tabs" role="tablist" aria-label="Loại báo cáo">
     @foreach (var k in StatsController.KindList)
     {
-        <a role="tab" class="@(k.Key == Model.Kind ? "active" : "")" aria-selected="@(k.Key == Model.Kind ? "true" : "false")" asp-action="Index" asp-route-kind="@k.Key" asp-route-from="@linkFrom" asp-route-to="@linkTo" asp-route-group="@Model.Group" asp-route-top="@Model.TopSort">@k.Text</a>
+        <a role="tab" class="@(k.Key == Model.Kind ? "active" : "")" aria-selected="@(k.Key == Model.Kind ? "true" : "false")" asp-action="Index" asp-route-kind="@k.Key" asp-route-from="@linkFrom" asp-route-to="@linkTo" asp-route-group="@Model.Group" asp-route-top="@Model.TopSort">@TabText(k.Key, k.Text)</a>
     }
 </nav>
 
@@ -73,55 +77,31 @@
         <span class="sf-label">Đến ngày</span>
         <input class="sf-input" type="date" name="to" value="@query.to" data-auto="@(Model.DatesChosen ? null : "1")" />
     </label>
-    @if (groupUsed)
-    {
-        <div class="sf-field">
-            <span class="sf-label">Xem theo</span>
-            <div class="sf-quick">
-                @foreach (var g in new[] { ("month", "Tháng"), ("quarter", "Quý"), ("year", "Năm") })
-                {
-                    <a class="@(Model.Group == g.Item1 ? "on" : "")" href="@Link(linkFrom, linkTo, g.Item1)">@g.Item2</a>
-                }
-            </div>
-        </div>
-    }
-    @if (Model.Kind is "employee" or "product")
-    {
-        <label class="sf-field">
-            <span class="sf-label">Năm</span>
-            <select class="sf-input" onchange="location.href = this.value" aria-label="Xem cả năm">
-                @foreach (var y in years)
-                {
-                    <option value="@Link($"{y}-01-01", Cap(new DateTime(y, 12, 31)).ToString("yyyy-MM-dd"))" selected="@(y == pickYear)">@y</option>
-                }
-            </select>
-        </label>
-    }
-    @if (Model.Kind == "product")
-    {
-        <div class="sf-field">
-            <span class="sf-label">Quý</span>
-            <div class="sf-quick">
-                @for (int q = 1; q <= 4; q++)
-                {
-                    var qs = new DateTime(pickYear, q * 3 - 2, 1);
-                    var qe = Cap(qs.AddMonths(3).AddDays(-1));
-                    if (qs > today) { <a class="off" aria-disabled="true">Q@(q)</a> continue; }
-                    <a class="@(Model.DatesChosen && Model.From == qs && Model.To == qe ? "on" : "")" href="@Link(qs.ToString("yyyy-MM-dd"), qe.ToString("yyyy-MM-dd"))">Q@(q)</a>
-                }
-            </div>
-        </div>
-    }
     <div class="sf-field">
-        <span class="sf-label">Chọn nhanh</span>
-        <div class="sf-quick" aria-label="Chọn nhanh khoảng ngày">
-            @foreach (var q in quick)
+        <span class="sf-label">Xem theo</span>
+        <div class="sf-quick">
+            @foreach (var g in new[] { ("month", "Tháng"), ("quarter", "Quý"), ("year", "Năm") })
             {
-                bool on = Model.DatesChosen && Model.From == q.From && Model.To == q.To;
-                <a class="@(on ? "on" : "")" href="@Link(q.From.ToString("yyyy-MM-dd"), q.To.ToString("yyyy-MM-dd"))">@q.Text</a>
+                <a class="@(Model.Group == g.Item1 ? "on" : "")" href="@Link(null, null, g.Item1)">@g.Item2</a>
             }
         </div>
     </div>
+    <div class="sf-field">
+        <span class="sf-label">Chọn nhanh</span>
+        <div class="sf-quick" aria-label="Chọn nhanh khoảng thời gian">
+            @foreach (var q in quick)
+            {
+                <a class="@(q.On ? "on" : "")" href="@Link(q.From.ToString("yyyy-MM-dd"), today.ToString("yyyy-MM-dd"))">@q.Text</a>
+            }
+            <button type="button" class="sf-chip js-custom-toggle@(customOn ? " on" : "")" aria-expanded="false">Tự nhập</button>
+            <span class="sf-custom" hidden>
+                <input class="sf-input js-custom-n" type="number" min="1" max="@(Model.Group == "year" ? 10 : 60)" step="1" placeholder="Số" aria-label="Số @unitText gần nhất" data-group="@Model.Group" />
+                <span>@unitText gần nhất</span>
+                <button type="button" class="btn-outline js-custom-apply">Áp dụng</button>
+            </span>
+        </div>
+    </div>
+    <span class="sf-break" aria-hidden="true"></span>
     <button type="submit" class="btn-primary sf-go">Xem thống kê</button>
     <p class="sf-note">@kindText · @Model.From.ToString("dd/MM/yyyy") – @Model.To.ToString("dd/MM/yyyy") · so với kỳ trước @Model.PrevFrom.ToString("dd/MM/yyyy") – @Model.PrevTo.ToString("dd/MM/yyyy")</p>
 </form>
@@ -243,4 +223,33 @@
 
 @section Scripts {
     <script src="~/js/stats-chart.js" asp-append-version="true"></script>
+    <script>
+    // Ô "Tự nhập" ở Chọn nhanh: nhập số kỳ gần nhất (tháng / quý / năm theo Xem theo), điền Từ ngày – Đến ngày rồi gửi bộ lọc.
+    (function () {
+        var form = document.querySelector('.stat-filter'), toggle = form && form.querySelector('.js-custom-toggle');
+        if (!toggle) return;
+        var box = form.querySelector('.sf-custom'), input = box.querySelector('.js-custom-n');
+        // Chuỗi yyyy-MM-dd của ngày d theo giờ máy.
+        function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+        toggle.addEventListener('click', function () {
+            box.hidden = !box.hidden;
+            toggle.setAttribute('aria-expanded', box.hidden ? 'false' : 'true');
+            if (!box.hidden) input.focus();
+        });
+        // Tính ngày đầu của n kỳ gần nhất giống StartOf() trong view rồi gửi form.
+        function apply() {
+            var n = parseInt(input.value, 10);
+            if (!(n >= 1)) { input.focus(); return; }
+            var t = new Date(), g = input.dataset.group, s;
+            if (g === 'year') s = new Date(t.getFullYear() - n + 1, 0, 1);
+            else if (g === 'quarter') s = new Date(t.getFullYear(), Math.floor(t.getMonth() / 3) * 3 - 3 * (n - 1), 1);
+            else s = new Date(t.getFullYear(), t.getMonth() - (n - 1), 1);
+            form.querySelector('input[name=from]').value = iso(s);
+            form.querySelector('input[name=to]').value = iso(t);
+            form.requestSubmit();
+        }
+        box.querySelector('.js-custom-apply').addEventListener('click', apply);
+        input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); apply(); } });
+    })();
+    </script>
 }

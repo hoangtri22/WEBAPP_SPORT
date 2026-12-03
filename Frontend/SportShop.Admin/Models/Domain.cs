@@ -13,8 +13,8 @@ public record ReportOrder(DateTime Date, decimal Revenue, decimal Cost);
 public record ReportProduct(string Name, int Qty, decimal Revenue, decimal Cost);
 // Một hóa đơn dùng cho trang Thống kê doanh thu.
 public record InvoiceRow(string Number, DateTime Date, decimal Total, string Employee, string Customer);
-// Một dòng hóa đơn dùng cho bảng theo sản phẩm.
-public record InvoiceLine(DateTime Date, string Product, decimal Amount);
+// Một dòng hóa đơn dùng cho bảng theo sản phẩm, bảng theo danh mục và Top 10 sản phẩm bán chạy của trang Thống kê doanh thu.
+public record InvoiceLine(DateTime Date, string Product, decimal Amount, int Qty, string Category);
 // Một phiếu nhập dùng để tính tổng chi.
 public record ImportRow(DateTime Date, decimal Total);
 

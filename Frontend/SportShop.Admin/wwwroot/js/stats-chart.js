@@ -1,6 +1,6 @@
-// Biểu đồ trang Thống kê doanh thu: đọc thẳng số liệu (data-v, data-at) của bảng bên trái nên bảng và biểu đồ luôn cùng dữ liệu; kiểu vẽ theo data-chart của bảng.
+// Biểu đồ trang Thống kê doanh thu: đọc số liệu (data-v, data-at) của bảng bên trái nên luôn khớp bảng; kiểu vẽ đường, cột nhóm, tròn, thanh theo data-chart.
 (function () {
-    var SERIES = ['#0f9688', '#ea6a0c', '#2563b8'], TOP = 10, NS = 'http://www.w3.org/2000/svg';
+    var SERIES = ['#0f9688', '#ea6a0c', '#2563b8'], SLICES = ['#0f9688', '#ea6a0c', '#2563b8', '#9333ea', '#b45309'], REST = '#94a3b8', TOP = 10, NS = 'http://www.w3.org/2000/svg';
 
     // 1234567 -> "1.234.567đ", giống Fmt.Money().
     function money(v) { return Math.round(v).toLocaleString('vi-VN') + 'đ'; }
@@ -86,10 +86,16 @@
         return { unit: unit, list: list };
     }
 
-    // Chuyển bảng thành dữ liệu vẽ: { type: line, points, series } hoặc { type: bars, items }.
+    // Chuyển bảng thành dữ liệu vẽ: { type: line | columns, points, series }, { type: donut, items } hoặc { type: bars, items }.
     function model(table) {
         var data = readTable(table), kind = table.dataset.chart;
         if (!data.rows.some(function (r) { return r.values.some(Boolean); })) return null;
+        if (kind === 'donut') {
+            var shown = data.rows.filter(function (r) { return r.values[1] > 0; }), slices = shown.slice(0, SLICES.length), rest = shown.slice(SLICES.length);
+            var parts = slices.map(function (r, i) { return { name: r.label, value: r.values[1], color: SLICES[i] }; });
+            if (rest.length) parts.push({ name: 'Khác (' + rest.length + ' loại)', value: rest.reduce(function (s, r) { return s + r.values[1]; }, 0), color: REST });
+            return { type: 'donut', items: parts, series: [], sub: 'Tiền hàng theo loại, chưa trừ giảm giá theo đơn và phí giao hàng' };
+        }
         if (kind === 'time') {
             var t = timeBuckets(data);
             return {
@@ -99,9 +105,9 @@
             };
         }
         var last = data.cols.length - 1, cols = data.cols.slice(0, last);
-        if (kind === 'lines' && cols.length > 1)
+        if ((kind === 'lines' && cols.length > 1) || kind === 'columns')
             return {
-                type: 'line', sub: 'Đơn vị: đồng, theo ' + cols[0].split(' ')[0].toLowerCase().replace(/^\d+$/, 'năm'),
+                type: kind === 'columns' ? 'columns' : 'line', sub: 'Đơn vị: đồng, theo ' + cols[0].split(' ')[0].toLowerCase().replace(/^\d+$/, 'năm'),
                 points: cols.map(function (c) { return { label: c.replace('Tháng ', 'T').replace('Quý ', 'Q'), tip: /^\d+$/.test(c) ? 'Năm ' + c : c }; }),
                 series: data.rows.map(function (r, i) { return { name: r.label, color: SERIES[i], values: r.values.slice(0, last) }; })
             };
@@ -214,6 +220,80 @@
         });
     }
 
+    // Biểu đồ cột nhóm (mỗi kỳ một nhóm, mỗi chuỗi một cột; giá trị âm như lợi nhuận lỗ vẽ dưới mốc 0); rê chuột hoặc phím mũi tên chọn kỳ để xem chú giải.
+    function drawColumns(box, m) {
+        var W = Math.max(box.clientWidth, 260), H = 320, L = 58, R = 12, T = 18, B = 34, n = m.points.length, k = m.series.length;
+        var all = [].concat.apply([], m.series.map(function (s) { return s.values; })), ys = ticks(Math.min.apply(null, all), Math.max.apply(null, all));
+        var y0 = ys[0], y1 = ys[ys.length - 1], slot = (W - L - R) / n, gw = Math.min(slot * .72, k * 30), bw = gw / k;
+        // Tọa độ dọc của giá trị v.
+        function Y(v) { return T + (y1 - v) * (H - T - B) / (y1 - y0 || 1); }
+        var root = svg('svg', { 'class': 'sc-svg', width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, tabindex: 0, role: 'img', 'aria-label': m.sub + '. Số liệu đầy đủ ở bảng bên cạnh.' }, box);
+        ys.forEach(function (v) {
+            svg('line', { x1: L, x2: W - R, y1: Y(v), y2: Y(v), 'class': v === 0 ? 'sc-zero' : 'grid-line' }, root);
+            svg('text', { x: L - 10, y: Y(v) + 4, 'text-anchor': 'end', 'class': 'axis' }, root, compact(v));
+        });
+        var every = Math.max(1, Math.ceil(n / Math.max(2, Math.floor((W - L - R) / 56)))), groups = [];
+        m.points.forEach(function (p, i) {
+            var gx = L + i * slot + (slot - gw) / 2, g = svg('g', {}, root);
+            m.series.forEach(function (s, j) {
+                var v = s.values[i], top = Y(Math.max(v, 0)), h = Math.abs(Y(v) - Y(0));
+                svg('rect', { x: gx + j * bw + 1, y: top, width: Math.max(bw - 2, 1), height: Math.max(h, v ? 1 : 0), rx: 3, fill: s.color, 'class': 'sc-col' }, g);
+            });
+            groups.push(g);
+            if (i % every === 0) svg('text', { x: L + i * slot + slot / 2, y: H - 10, 'text-anchor': 'middle', 'class': 'axis' }, root, p.label);
+        });
+        var tip = el('div', 'sc-tip'), at = -1;
+        tip.hidden = true;
+        box.appendChild(tip);
+        // Chọn kỳ i: làm nổi nhóm cột và hiện chú giải mọi chuỗi.
+        function pick(i) {
+            at = i = Math.max(0, Math.min(n - 1, i));
+            groups.forEach(function (g, j) { Array.prototype.forEach.call(g.childNodes, function (r) { r.classList.toggle('on', j === i); }); });
+            fillTip(tip, m.points[i].tip, m.series.map(function (s) { return [money(s.values[i]), s.name, s.color]; }));
+            placeTip(tip, box, L + i * slot + slot / 2, T + (H - T - B) / 2);
+        }
+        // Bỏ chọn khi con trỏ hoặc tiêu điểm rời biểu đồ.
+        function clear() { at = -1; tip.hidden = true; groups.forEach(function (g) { Array.prototype.forEach.call(g.childNodes, function (r) { r.classList.remove('on'); }); }); }
+        root.addEventListener('pointermove', function (e) { pick(Math.floor((e.clientX - root.getBoundingClientRect().left - L) / slot)); });
+        root.addEventListener('pointerleave', clear);
+        root.addEventListener('focus', function () { if (at < 0) pick(n - 1); });
+        root.addEventListener('blur', clear);
+        root.addEventListener('keydown', function (e) {
+            var to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: n - 1 }[e.key];
+            if (to == null) return;
+            e.preventDefault();
+            pick(to);
+        });
+    }
+
+    // Biểu đồ tròn: vòng tỷ trọng (mỗi phần cách nhau một khe trắng) với tổng ở giữa, bên cạnh là danh sách tên, tỷ trọng và số tiền.
+    function drawDonut(box, m) {
+        var total = m.items.reduce(function (s, i) { return s + i.value; }, 0), at = 0, stops = [], gap = m.items.length > 1 ? .8 : 0;
+        var wrap = el('div', 'sc-donut'), ring = el('div', 'sc-ring'), hole = el('div', 'sc-hole'), list = el('div', 'sc-dlist');
+        m.items.forEach(function (it) {
+            var a0 = at / total * 360; at += it.value; var a1 = at / total * 360;
+            stops.push(it.color + ' ' + a0.toFixed(2) + 'deg ' + (a1 - gap).toFixed(2) + 'deg', '#fff ' + (a1 - gap).toFixed(2) + 'deg ' + a1.toFixed(2) + 'deg');
+            var row = el('div', 'sc-drow'), key = el('i');
+            key.style.background = it.color;
+            row.appendChild(key);
+            row.appendChild(el('span', '', it.name));
+            var val = el('span', 'sc-dval');
+            val.appendChild(el('b', '', (it.value / total * 100).toLocaleString('vi-VN', { maximumFractionDigits: 1 }) + '%'));
+            val.appendChild(el('small', '', ' · ' + compact(it.value)));
+            row.appendChild(val);
+            list.appendChild(row);
+        });
+        ring.style.background = 'conic-gradient(' + stops.join(',') + ')';
+        ring.setAttribute('role', 'img');
+        ring.setAttribute('aria-label', m.sub + '. Số liệu đầy đủ ở bảng bên cạnh.');
+        hole.appendChild(el('small', '', 'Tổng doanh thu'));
+        hole.appendChild(el('b', '', compact(total)));
+        ring.appendChild(hole);
+        wrap.appendChild(ring);
+        wrap.appendChild(list);
+        box.appendChild(wrap);
+    }
+
     // Biểu đồ thanh ngang: tên và giá trị ở trên, thanh ở dưới; giá trị âm vẽ sang trái mốc 0; dòng Còn lại chỉ ghi số để không làm lệch tỷ lệ các thanh.
     function drawBars(box, m) {
         var vals = m.items.filter(function (i) { return !i.other; }).map(function (i) { return i.value; }), max = Math.max.apply(null, vals.concat(0)), min = Math.min.apply(null, vals.concat(0)), span = max - min || 1;
@@ -260,8 +340,9 @@
             return;
         }
         card.querySelector('.sc-sub').textContent = m.sub;
-        if (m.type === 'line' && m.series.length > 1) {
+        if (m.series && m.series.length > 1) {
             legend.hidden = false;
+            if (m.type === 'columns') legend.classList.add('box');
             m.series.forEach(function (s) {
                 var key = el('span', ''), dot = el('i');
                 dot.style.background = s.color;
@@ -275,7 +356,7 @@
             if (box.clientWidth === width || box.clientWidth === 0) return;
             width = box.clientWidth;
             box.textContent = '';
-            (m.type === 'line' ? drawLine : drawBars)(box, m);
+            ({ line: drawLine, columns: drawColumns, donut: drawDonut, bars: drawBars })[m.type](box, m);
         }
         draw();
         if (window.ResizeObserver) new ResizeObserver(draw).observe(box);

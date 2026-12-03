@@ -143,16 +143,17 @@ public class ShopData
             ORDER BY hd.ngay_xuat, hd.ma_hoa_don
             """).Select(r => new InvoiceRow(S(r, "so_hoa_don"), T(r, "ngay_xuat"), M(r, "tong_thanh_toan"), S(r, "nhan_vien"), S(r, "khach_hang"))).ToList(), DataCache.LongAge);
 
-    // Thống kê theo sản phẩm: mỗi dòng chi tiết đơn hàng của đơn đã có hóa đơn (ngày xuất hóa đơn, tên sản phẩm, thành tiền dòng).
+    // Thống kê theo sản phẩm: mỗi dòng chi tiết đơn hàng của đơn đã có hóa đơn (ngày xuất hóa đơn, tên sản phẩm, thành tiền dòng, số lượng, loại sản phẩm); cất vào DataCache như InvoiceRows().
     public List<InvoiceLine> InvoiceLines() =>
         _cache.Get<List<InvoiceLine>>("invoiceLines") ?? _cache.Put("invoiceLines", Query("""
-            SELECT hd.ngay_xuat, sp.ten_san_pham, ct.thanh_tien
+            SELECT hd.ngay_xuat, sp.ten_san_pham, ct.thanh_tien, ct.so_luong, l.ten_loai
             FROM HOA_DON hd
             JOIN CHI_TIET_DON_HANG ct ON ct.ma_don_hang = hd.ma_don_hang
             JOIN BIEN_THE_SP bt ON bt.ma_bien_the = ct.ma_bien_the
             JOIN SAN_PHAM sp ON sp.ma_san_pham = bt.ma_san_pham
+            JOIN LOAI_SP l ON l.ma_loai = sp.ma_loai
             ORDER BY hd.ngay_xuat
-            """).Select(r => new InvoiceLine(T(r, "ngay_xuat"), S(r, "ten_san_pham"), M(r, "thanh_tien"))).ToList(), DataCache.LongAge);
+            """).Select(r => new InvoiceLine(T(r, "ngay_xuat"), S(r, "ten_san_pham"), M(r, "thanh_tien"), I(r, "so_luong"), S(r, "ten_loai"))).ToList(), DataCache.LongAge);
 
     // Nhà cung cấp của lần nhập gần nhất cho từng sản phẩm (qua các phiếu nhập), dùng cho bộ lọc nâng cao của trang Quản lý sản phẩm.
     public Dictionary<int, string> ProductSuppliers()

@@ -30,6 +30,7 @@ Script gốc `Backend/Database/sports_shop.sql` tạo schema `sports_shop` gồm
 | `007_remove_vip_tier.sql` | Bỏ hạng VIP, hạng cao nhất là Vàng |
 | `008_walkin_customer_orders.sql` | Đơn mua tại quầy cho khách chưa có tài khoản |
 | `009_payment_methods_cleanup.sql` | Chỉ giữ 5 phương thức thanh toán: COD, trả góp qua thẻ, chuyển khoản ngân hàng, ví điện tử, thẻ ATM / Visa / Mastercard |
+| `010_sample_orders_2025_2026.sql` | Đơn hàng mẫu 01/01/2025 đến 12/2026 dùng đủ 11 chương trình khuyến mãi (cần có CTKM 1–11), kèm hóa đơn, vận chuyển, phiếu nhập; chạy lại thì bỏ qua |
 
 Cột `BIEN_THE_SP.hinh_anh` ghi dạng `/images/ten-anh.jpg`, file đặt trong `Backend/Images`.
 
@@ -110,7 +111,7 @@ Kết quả và CSDL tạm nằm trong `.test-artifacts` (git bỏ qua). Không 
 Backend/
 ├── Database/
 │   ├── sports_shop.sql         # Tạo CSDL và dữ liệu demo
-│   └── Migrations/             # 001 đến 009
+│   └── Migrations/             # 001 đến 010
 ├── Images/                     # Ảnh sản phẩm
 ├── SportShop.Api/
 │   ├── Program.cs              # Khởi tạo và đăng ký dịch vụ

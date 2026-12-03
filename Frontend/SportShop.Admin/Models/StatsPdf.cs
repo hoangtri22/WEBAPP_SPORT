@@ -65,7 +65,7 @@ public static class StatsPdf
     {
         Body(table.Cell(), label, size, bold, false);
         for (int i = 0; i < t.Cols.Count; i++)
-            Body(table.Cell(), t.Cols[i].Money ? Fmt.Money(values[i]) : values[i].ToString("N0"), size, bold, true);
+            Body(table.Cell(), t.Cols[i].Pct ? Fmt.Pct(values[i]) : t.Cols[i].Money ? Fmt.Money(values[i]) : values[i].ToString("N0"), size, bold, true);
     }
 
     // Vẽ một ô dữ liệu có viền dưới; cột số canh phải.

@@ -25,6 +25,9 @@ public class CustomersController(ShopData db) : Controller
         ],
     };
 
+    // Ô "Hạng" tô màu theo hạng thành viên; chữ trong ô giữ nguyên nên bộ lọc theo hạng vẫn khớp.
+    static string TierCell(string tier) => tier switch { "Vàng" => "[o]Vàng", "Bạc" => "[x]Bạc", _ => tier };
+
     // Quản lý khách hàng: danh sách khách (khách đã xóa tách sang bảng riêng có nút Khôi phục), nhóm khách và lịch hẹn liên hệ lại lấy từ ShopData (Customers, CustomerGroups, CareNotes); cột Thiết bị của khách không tài khoản lấy từ GuestCustomerDevices().
     public IActionResult Index()
     {
@@ -35,7 +38,7 @@ public class CustomersController(ShopData db) : Controller
         var lastBuy = db.Orders.Where(o => o.Status != "da_huy").GroupBy(o => o.CustomerId).ToDictionary(g => g.Key, g => g.Max(o => o.Date));
         string LastBuy(int id) => !lastBuy.TryGetValue(id, out var d) ? "Chưa từng mua" : (DateTime.Today - d.Date).Days switch { <= 30 => "Trong 30 ngày", <= 90 => "31 – 90 ngày", _ => "Trên 90 ngày" };
         var list = db.ActiveCustomers.Select(c => new Row(
-            [c.FullName, c.Phone, devices.GetValueOrDefault(c.Id, "-"), c.Tier, c.Points.ToString("N0"), Fmt.Money(c.TotalSpent), c.Username.Length == 0 ? "[b]Chưa có tài khoản" : c.Locked ? "[x]Đã khóa" : "[g]Đang hoạt động"],
+            [c.FullName, c.Phone, devices.GetValueOrDefault(c.Id, "-"), TierCell(c.Tier), c.Points.ToString("N0"), Fmt.Money(c.TotalSpent), c.Username.Length == 0 ? "[b]Chưa có tài khoản" : c.Locked ? "[x]Đã khóa" : "[g]Đang hoạt động"],
             Url.Action(nameof(Detail), new { id = c.Id }), c.Id, c.Username.Length > 0 ? c.Locked : null, new() { ["last"] = LastBuy(c.Id) })).ToList();
 
         var deleted = db.Customers.Where(c => c.Deleted).Select(c => new Row(
@@ -54,7 +57,7 @@ public class CustomersController(ShopData db) : Controller
             Subtitle = "Thông tin và lịch sử mua hàng của khách hàng",
             Sections =
             [
-                new() { Columns = ["Khách hàng", "Số điện thoại", "Thiết bị", "Hạng", "Điểm tích lũy", "Tổng chi tiêu", "Trạng thái"], Rows = list, Filter = CustomerFilter, AddLabel = "Thêm mới", ShowActions = true, Entity = "customer", LockAction = "lock_customer" },
+                new() { Columns = ["Khách hàng", "Số điện thoại", "Thiết bị", "Hạng", "Điểm tích lũy", "Tổng chi tiêu", "Trạng thái"], Rows = list, Filter = CustomerFilter, AddLabel = "Thêm mới", ShowActions = true, Entity = "customer", LockAction = "lock_customer", CssClass = "tbl-customers" },
                 new() { Heading = "Khách hàng đã xóa", Columns = ["Khách hàng", "Số điện thoại", "Hạng", "Tổng chi tiêu", "Trạng thái"], Rows = deleted, ShowActions = true, Toolbar = false, Entity = "customer", CanEdit = false, CanDelete = false, RestoreAction = "restore_customer" },
                 new() { Heading = "Khách dùng Mobile App (không tài khoản)", Columns = ["Tên thiết bị", "Dòng máy", "Hệ điều hành", "Lần đầu", "Gần nhất", "Số lần vào"], Rows = guests, Toolbar = false },
                 new() { Heading = "Nhóm khách hàng", Columns = ["Tên nhóm", "Tiêu chí", "Giá trị", "Số khách"], Rows = groups, AddLabel = "Thêm nhóm", ShowActions = true, Toolbar = false, Entity = "group" },

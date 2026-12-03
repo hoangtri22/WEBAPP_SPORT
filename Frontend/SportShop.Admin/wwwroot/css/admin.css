@@ -784,3 +784,71 @@ body.peek-order-open .dtable .tbl .pill { padding: 4px 9px; gap: 5px; }
 .p-row.p-row-tier, .p-row.p-row-voucher { grid-template-columns: minmax(0, 1fr) 110px 34px; }
 .p-row-hint { font-size: 12px; color: var(--teal-dark); font-weight: 600; white-space: nowrap; }
 .p-row input.p-code { text-transform: uppercase; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 600; }
+
+/* Bảng Quản lý đơn đặt hàng và giao hàng: gọn khoảng cách để thấy đủ cột, cả khi chưa mở và khi đã mở khung chi tiết bên phải. */
+.tbl-orders .tbl th { padding: 12px 8px; font-size: 11.5px; letter-spacing: .3px; line-height: 1.35; }
+.tbl-orders .tbl td { padding: 14px 8px; font-size: 13.5px; }
+.tbl-orders .tbl th:first-child, .tbl-orders .tbl td:first-child { padding-left: 16px; }
+.tbl-orders .tbl th:last-child, .tbl-orders .tbl td:last-child { padding-right: 14px; }
+.tbl-orders .tbl td:nth-child(4) { white-space: nowrap; }
+.tbl-orders .tbl .pill { padding: 4px 10px; gap: 6px; font-size: 12px; white-space: nowrap; }
+body.peek-open .tbl-orders .tbl th { padding: 10px 3px; font-size: 10.5px; letter-spacing: 0; white-space: normal; vertical-align: bottom; }
+body.peek-open .tbl-orders .tbl td { padding: 12px 3px; font-size: 12px; }
+body.peek-open .tbl-orders .tbl th:first-child, body.peek-open .tbl-orders .tbl td:first-child { padding-left: 10px; }
+body.peek-open .tbl-orders .tbl th:last-child, body.peek-open .tbl-orders .tbl td:last-child { padding-right: 8px; }
+body.peek-open .tbl-orders .tbl .pill { padding: 3px 7px; gap: 4px; font-size: 11px; }
+body.peek-open .tbl-orders .tbl .act { width: 32px; height: 32px; border-radius: 8px; }
+
+/* Khung bên phải của Khảo sát (rộng 380px): ô số liệu xếp 2 x 2; mỗi lựa chọn gồm nhãn và số ở trên, thanh biểu đồ ở dưới. */
+.peek .stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.peek .mini-stat { min-width: 0; padding: 12px 14px; }
+.peek .mini-stat small { font-size: 12.5px; }
+.peek .mini-stat b { font-size: 22px; }
+.peek .result-bars { gap: 14px; }
+.peek .rb { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "label val" "track track"; gap: 6px 12px; }
+.peek .rb-label { grid-area: label; min-width: 0; overflow-wrap: anywhere; }
+.peek .rb-val { grid-area: val; white-space: nowrap; }
+.peek .rb-track { grid-area: track; }
+.peek .text-answers { overflow-wrap: anywhere; }
+
+/* Bảng Quản lý khách hàng: gọn khoảng cách để thấy đủ cột, tiền và điểm canh phải. */
+.tbl-customers .tbl th { padding: 12px 7px; font-size: 11.5px; letter-spacing: .2px; line-height: 1.35; vertical-align: bottom; }
+.tbl-customers .tbl td { padding: 13px 7px; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.tbl-customers .tbl th:first-child, .tbl-customers .tbl td:first-child { padding-left: 16px; }
+.tbl-customers .tbl th:last-child, .tbl-customers .tbl td:last-child { padding-right: 14px; }
+.tbl-customers .tbl td:first-child { color: var(--teal-dark); font-weight: 700; }
+.tbl-customers .tbl td:nth-child(2) { white-space: nowrap; }
+.tbl-customers .tbl td:nth-child(3) { color: var(--muted); }
+.tbl-customers .tbl th:nth-child(5), .tbl-customers .tbl td:nth-child(5),
+.tbl-customers .tbl th:nth-child(6), .tbl-customers .tbl td:nth-child(6) { text-align: right; }
+.tbl-customers .tbl td:nth-child(6) { font-weight: 700; white-space: nowrap; }
+.tbl-customers .tbl .pill { padding: 4px 9px; gap: 5px; font-size: 12px; }
+.tbl-customers .tbl .act { width: 34px; height: 34px; border-radius: 9px; }
+body.peek-open .tbl-customers .tbl th { padding: 10px 3px; font-size: 10px; letter-spacing: 0; }
+body.peek-open .tbl-customers .tbl td { padding: 11px 3px; font-size: 12px; }
+body.peek-open .tbl-customers .tbl th:first-child, body.peek-open .tbl-customers .tbl td:first-child { padding-left: 10px; }
+body.peek-open .tbl-customers .tbl th:last-child, body.peek-open .tbl-customers .tbl td:last-child { padding-right: 6px; }
+body.peek-open .tbl-customers .tbl .pill { padding: 3px 6px; gap: 4px; font-size: 10.5px; line-height: 1.25; white-space: normal; }
+body.peek-open .tbl-customers .tbl .act { width: 28px; height: 28px; border-radius: 7px; }
+body.peek-open .tbl-customers .tbl .act svg { width: 14px; height: 14px; }
+
+/* Khung bên phải của một khách hàng (nhận ra bằng nút thêm ghi chú chăm sóc): thẻ gọn; lịch sử mua hàng và ghi chú xếp thành từng mục thay cho bảng rộng. */
+.peek:has([data-entity="care"]) .card.pad { padding: 16px; }
+.peek:has([data-entity="care"]) .card-h { font-size: 15px; }
+.peek:has([data-entity="care"]) .card-h-row { gap: 8px; }
+.peek:has([data-entity="care"]) .card-h-row .btn-outline { height: 32px; padding: 0 10px; gap: 5px; font-size: 12.5px; white-space: nowrap; }
+.peek:has([data-entity="care"]) .tags { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; }
+.peek:has([data-entity="care"]) .card-title { padding: 14px 16px 10px; font-size: 15px; }
+.peek:has([data-entity="care"]) .card-title .btn-primary { height: 34px; padding: 0 12px; font-size: 12.5px; }
+.peek:has([data-entity="care"]) .table-wrap { overflow: visible; }
+.peek:has([data-entity="care"]) section.card > .table-wrap .tbl,
+.peek:has([data-entity="care"]) section.card > .table-wrap tbody { display: block; width: 100%; min-width: 0; }
+.peek:has([data-entity="care"]) section.card > .table-wrap thead { display: none; }
+.peek:has([data-entity="care"]) section.card > .table-wrap tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 10px; align-items: center; padding: 12px 16px; border-top: 1px solid var(--line); }
+.peek:has([data-entity="care"]) section.card > .table-wrap tbody tr[hidden] { display: none; }
+.peek:has([data-entity="care"]) section.card > .table-wrap tbody td { display: block; min-width: 0; padding: 0; border: 0; font-size: 13px; overflow-wrap: anywhere; }
+.peek:has([data-entity="care"]) section.card > .table-wrap tbody td:nth-child(3) { grid-column: 1 / -1; line-height: 1.5; }
+.peek:has([data-entity="care"]) section.card > .table-wrap tbody td:nth-child(2),
+.peek:has([data-entity="care"]) section.card > .table-wrap tbody td:nth-child(5) { justify-self: end; text-align: right; }
+.peek section.card:has([data-entity="care"]) > .table-wrap tbody td:nth-child(4)::before { content: "Nhân viên: "; color: var(--muted); }
+.peek section.card:has([data-entity="care"]) > .table-wrap tbody td:nth-child(5)::before { content: "Hẹn lại: "; color: var(--muted); }

@@ -52,7 +52,7 @@ public class OrdersController(ShopData db) : Controller
         {
             Title = "Quản lý đơn đặt hàng và giao hàng",
             Subtitle = "Tiếp nhận, xử lý và theo dõi giao hàng",
-            Sections = [new() { Columns = ["Mã đơn", "Khách hàng", "Ngày đặt", "Tổng tiền", "Thanh toán", "Trạng thái"], Rows = rows, Filter = OrderFilter, AddLabel = "Thêm mới", ShowActions = true, Entity = "order", CanDelete = false }]
+            Sections = [new() { Columns = ["Mã đơn", "Khách hàng", "Ngày đặt", "Tổng tiền", "Thanh toán", "Trạng thái"], Rows = rows, Filter = OrderFilter, AddLabel = "Thêm mới", ShowActions = true, Entity = "order", CanDelete = false, CssClass = "tbl-orders" }]
         });
     }
 

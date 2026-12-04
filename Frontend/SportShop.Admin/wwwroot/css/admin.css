@@ -701,6 +701,9 @@ body.peek-order-open .dtable .tbl .pill { padding: 4px 9px; gap: 5px; }
 .sc-row-head small { min-width: 46px; text-align: right; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .sc-track { position: relative; height: 10px; border-radius: 0 4px 4px 0; background: #edf1f3; }
 .sc-track i { position: absolute; top: 0; height: 100%; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--teal); }
+.sc-stack .sc-track { border-radius: 4px; }
+.sc-stack .sc-track i { min-width: 0; border-radius: 0; box-shadow: inset -2px 0 0 #fff; }
+.sc-stack .sc-track i:last-child { border-radius: 0 4px 4px 0; box-shadow: none; }
 .sc-row.other { margin-top: 4px; border-top: 1px solid var(--line); border-radius: 0; }
 .sc-row.other .sc-row-head { margin: 4px 0 0; }
 .sc-row.other .sc-track { display: none; }

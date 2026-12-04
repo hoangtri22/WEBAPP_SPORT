@@ -1,4 +1,4 @@
-// Biểu đồ trang Thống kê doanh thu: đọc số liệu (data-v, data-at) của bảng bên trái nên luôn khớp bảng; kiểu vẽ đường, cột nhóm, tròn, thanh theo data-chart.
+// Biểu đồ trang Thống kê doanh thu: đọc số liệu (data-v, data-at) của bảng bên trái nên luôn khớp bảng; kiểu vẽ đường, cột nhóm, tròn, thanh, thanh chồng theo data-chart.
 (function () {
     var SERIES = ['#0f9688', '#ea6a0c', '#2563b8'], SLICES = ['#0f9688', '#ea6a0c', '#2563b8', '#9333ea', '#b45309'], REST = '#94a3b8', TOP = 10, NS = 'http://www.w3.org/2000/svg';
 
@@ -105,6 +105,14 @@
             };
         }
         var last = data.cols.length - 1, cols = data.cols.slice(0, last);
+        // Thanh chồng: mỗi sản phẩm một thanh dài theo tổng cả năm, chia thành các đoạn màu theo từng quý (cột trước cột Cả năm).
+        if (kind === 'stack') {
+            var series = cols.map(function (c, k) { return { name: c, color: SLICES[k % SLICES.length] }; });
+            return {
+                type: 'stack', series: series, sub: 'Đơn vị: đồng · mỗi thanh là doanh thu cả năm, chia theo quý',
+                items: data.rows.map(function (r) { return { name: r.label, value: r.values[last], parts: cols.map(function (c, k) { return r.values[k]; }) }; })
+            };
+        }
         if ((kind === 'lines' && cols.length > 1) || kind === 'columns')
             return {
                 type: kind === 'columns' ? 'columns' : 'line', sub: 'Đơn vị: đồng, theo ' + cols[0].split(' ')[0].toLowerCase().replace(/^\d+$/, 'năm'),
@@ -329,6 +337,45 @@
         box.appendChild(tip);
     }
 
+    // Biểu đồ thanh chồng: mỗi dòng một sản phẩm (tên, tổng ở trên), thanh chia đoạn theo quý, các đoạn cách nhau khe trắng; rê chuột hoặc Tab vào dòng xem số tiền từng quý.
+    function drawStack(box, m) {
+        var max = Math.max.apply(null, m.items.map(function (i) { return i.value; }).concat(1));
+        var list = el('div', 'sc-bars sc-stack'), tip = el('div', 'sc-tip');
+        tip.hidden = true;
+        m.items.forEach(function (it, n) {
+            var row = el('div', 'sc-row'), head = el('div', 'sc-row-head'), track = el('div', 'sc-track');
+            row.tabIndex = 0;
+            head.appendChild(el('span', 'sc-name', (n + 1) + '. ' + it.name));
+            head.appendChild(el('b', '', compact(it.value)));
+            var at = 0;
+            it.parts.forEach(function (v, k) {
+                if (v <= 0) return;
+                var seg = el('i');
+                seg.style.left = at / max * 100 + '%';
+                seg.style.width = v / max * 100 + '%';
+                seg.style.background = m.series[k].color;
+                track.appendChild(seg);
+                at += v;
+            });
+            row.appendChild(head);
+            row.appendChild(track);
+            // Hiện tổng cả năm và số tiền từng quý của sản phẩm.
+            function show() {
+                fillTip(tip, it.name, [[money(it.value), 'Cả năm']].concat(it.parts.map(function (v, k) { return [money(v), m.series[k].name, m.series[k].color]; })));
+                placeTip(tip, box, box.clientWidth / 2, row.offsetTop + row.offsetHeight + tip.offsetHeight / 2 + 4);
+            }
+            // Ẩn chú giải.
+            function hide() { tip.hidden = true; }
+            row.addEventListener('pointerenter', show);
+            row.addEventListener('pointerleave', hide);
+            row.addEventListener('focus', show);
+            row.addEventListener('blur', hide);
+            list.appendChild(row);
+        });
+        box.appendChild(list);
+        box.appendChild(tip);
+    }
+
     // Vẽ biểu đồ của một cặp bảng - biểu đồ và vẽ lại khi khung đổi bề rộng.
     function setup(pair) {
         var table = pair.querySelector('table[data-chart]'), card = pair.querySelector('.stat-chart');
@@ -342,7 +389,7 @@
         card.querySelector('.sc-sub').textContent = m.sub;
         if (m.series && m.series.length > 1) {
             legend.hidden = false;
-            if (m.type === 'columns') legend.classList.add('box');
+            if (m.type === 'columns' || m.type === 'stack') legend.classList.add('box');
             m.series.forEach(function (s) {
                 var key = el('span', ''), dot = el('i');
                 dot.style.background = s.color;
@@ -356,7 +403,7 @@
             if (box.clientWidth === width || box.clientWidth === 0) return;
             width = box.clientWidth;
             box.textContent = '';
-            ({ line: drawLine, columns: drawColumns, donut: drawDonut, bars: drawBars })[m.type](box, m);
+            ({ line: drawLine, columns: drawColumns, donut: drawDonut, bars: drawBars, stack: drawStack })[m.type](box, m);
         }
         draw();
         if (window.ResizeObserver) new ResizeObserver(draw).observe(box);

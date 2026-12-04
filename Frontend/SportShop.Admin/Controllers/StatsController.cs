@@ -40,6 +40,8 @@ public class StatsVm
     public List<StatTable> Tables { get; init; } = [];
     public List<StatKpi> Kpis { get; init; } = [];
     public int FirstYear { get; init; }
+    // Năm đang xem ở tab Theo sản phẩm (top 10 sản phẩm theo 4 quý của năm này).
+    public int Year { get; init; }
 }
 
 // Trang Thống kê doanh thu và xuất Excel, PDF từ ShopData.
@@ -54,17 +56,17 @@ public class StatsController(ShopData db) : Controller
 
     public static IReadOnlyList<(string Key, string Text)> KindList => Kinds;
 
-    // Trang Thống kê doanh thu: dữ liệu từ Build() theo khoảng ngày, loại báo cáo, nhóm kỳ và cách xếp Top 10 sản phẩm (top = qty / rev).
-    public IActionResult Index(DateTime? from, DateTime? to, string? kind, string? group, string? top)
+    // Trang Thống kê doanh thu: dữ liệu từ Build() theo khoảng ngày, loại báo cáo, nhóm kỳ, cách xếp Top 10 sản phẩm (top = qty / rev) và năm của tab Theo sản phẩm.
+    public IActionResult Index(DateTime? from, DateTime? to, string? kind, string? group, string? top, int? year)
     {
         ViewBag.Menu = "stats";
-        return View(Build(from, to, kind, group, top));
+        return View(Build(from, to, kind, group, top, year));
     }
 
     // Xuất các bảng đang xem (hoặc cả 5 bảng của báo cáo tổng hợp) ra file Excel, mỗi bảng một sheet.
-    public IActionResult Export(DateTime? from, DateTime? to, string? kind, string? group)
+    public IActionResult Export(DateTime? from, DateTime? to, string? kind, string? group, int? year)
     {
-        var vm = Build(from, to, kind, group);
+        var vm = Build(from, to, kind, group, year: year);
         return File(ExcelBytes(vm), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"thong-ke-{vm.Kind}-{DateTime.Today:yyyyMMdd}.xlsx");
     }
 
@@ -108,9 +110,9 @@ public class StatsController(ShopData db) : Controller
     }
 
     // Tải file PDF các bảng đang xem: lấy dữ liệu qua Build() rồi dựng file bằng StatsPdf.Build() (Models/StatsPdf.cs).
-    public IActionResult Pdf(DateTime? from, DateTime? to, string? kind, string? group)
+    public IActionResult Pdf(DateTime? from, DateTime? to, string? kind, string? group, int? year)
     {
-        var vm = Build(from, to, kind, group);
+        var vm = Build(from, to, kind, group, year: year);
         return File(StatsPdf.Build(vm, Kinds.First(k => k.Key == vm.Kind).Text), "application/pdf", $"thong-ke-{vm.Kind}-{DateTime.Now:yyyyMMdd}.pdf");
     }
 
@@ -126,8 +128,8 @@ public class StatsController(ShopData db) : Controller
         };
     }
 
-    // Dựng bảng, thẻ số liệu (so với kỳ liền trước) và Top 10 sản phẩm từ ShopData.InvoiceRows(), InvoiceLines(), ImportRows(); không chọn ngày thì lấy DefaultStart(). Dùng cho Index, Excel, PDF.
-    internal StatsVm Build(DateTime? from, DateTime? to, string? kind, string? group, string? top = null)
+    // Dựng bảng, thẻ số liệu (so với kỳ liền trước) và Top 10 sản phẩm từ ShopData.InvoiceRows(), InvoiceLines(), ImportRows(); không chọn ngày thì lấy DefaultStart(). Tab Theo sản phẩm luôn xem trọn một năm (year, mặc định năm hiện hành). Dùng cho Index, Excel, PDF.
+    internal StatsVm Build(DateTime? from, DateTime? to, string? kind, string? group, string? top = null, int? year = null)
     {
         var all = db.InvoiceRows();
         kind = Kinds.Any(k => k.Key == kind) ? kind! : "all";
@@ -135,6 +137,9 @@ public class StatsController(ShopData db) : Controller
         var end = (to ?? (all.Count == 0 ? DateTime.Today : all[^1].Date)).Date;
         var start = (from ?? DefaultStart(end, group)).Date;
         if (start > end) (start, end) = (end, start);
+        int statYear = year is >= 2000 and <= 2100 ? year.Value : to?.Year ?? DateTime.Today.Year;
+        // Tab Theo sản phẩm: khoảng ngày là cả năm statYear để bảng có đủ Quý 1 – Quý 4.
+        if (kind == "product") { start = new DateTime(statYear, 1, 1); end = new DateTime(statYear, 12, 31); }
 
         var stop = end.AddDays(1);
         var inv = all.Where(i => i.Date >= start && i.Date < stop).ToList();
@@ -209,7 +214,16 @@ public class StatsController(ShopData db) : Controller
         if (Want("customer"))
             tables.Add(Pivot("customer", $"Hóa đơn theo khách hàng và {unit}", "Khách hàng", inv, i => i.Customer, i => SlotOf(i.Date), slots, i => i.Total));
 
-        if (Want("product"))
+        if (kind == "product")
+        {
+            // Top 10 sản phẩm doanh thu cả năm cao nhất, cột là Quý 1 – Quý 4 của năm và Tổng cả năm; dòng Tổng cộng chỉ cộng 10 sản phẩm này.
+            var full = Pivot("productq", "", "Sản phẩm", lines, l => l.Product, l => QuarterOf(l.Date), quarters, l => l.Amount);
+            var top10 = full.Rows.Take(10).ToList();
+            var cols = full.Cols.Select((c, i) => i == full.Cols.Count - 1 ? new StatCol("Cả năm") : c).ToList();
+            tables.Add(new StatTable("productq", $"Top 10 sản phẩm theo quý năm {statYear}", "Sản phẩm", cols, top10,
+                Enumerable.Range(0, cols.Count).Select(i => top10.Sum(r => r.Values[i])).ToArray()));
+        }
+        else if (Want("product"))
             tables.Add(Pivot("product", "Doanh thu theo sản phẩm và quý", "Sản phẩm",
                 lines, l => l.Product, l => QuarterOf(l.Date), quarters, l => l.Amount));
 
@@ -228,7 +242,7 @@ public class StatsController(ShopData db) : Controller
             PrevFrom = prevStart, PrevTo = start.AddDays(-1),
             PrevInvoices = prev.Count, PrevTotal = prev.Sum(i => i.Total), PrevCustomers = prev.Select(i => i.Customer).Distinct().Count(),
             TopSort = topSort, Top = topList, Tables = tables, Kpis = Kpis(kind, unit, start, stop, inv, prev, lines, prevLines, tables),
-            FirstYear = all.Count == 0 ? DateTime.Today.Year : all[0].Date.Year
+            FirstYear = all.Count == 0 ? DateTime.Today.Year : all[0].Date.Year, Year = statYear
         };
     }
 
@@ -302,7 +316,7 @@ public class StatsController(ShopData db) : Controller
                     new("Doanh thu sản phẩm", Fmt.Compact(rev), $"{lines.Select(l => l.Product).Distinct().Count()} sản phẩm đã bán"),
                     new("Số lượng bán", lines.Sum(l => l.Qty).ToString("N0"), "sản phẩm"),
                     lines.Count == 0 ? new("Sản phẩm dẫn đầu", "—", "Chưa bán sản phẩm nào") : new("Sản phẩm dẫn đầu", Fmt.Compact(lead.Sum), lead.Name, "up"),
-                    K("So với kỳ trước", old == 0 ? "—" : $"{(rev >= old ? "+" : "")}{((rev - old) / old * 100).ToString("0.#", vi)}%", ("Kỳ trước: " + Fmt.Compact(old), old == 0 ? "" : rev >= old ? "up" : "down")),
+                    K("So với năm trước", old == 0 ? "—" : $"{(rev >= old ? "+" : "")}{((rev - old) / old * 100).ToString("0.#", vi)}%", ("Năm trước: " + Fmt.Compact(old), old == 0 ? "" : rev >= old ? "up" : "down")),
                 ];
             }
             default:

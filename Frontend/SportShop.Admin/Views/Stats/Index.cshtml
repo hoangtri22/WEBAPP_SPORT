@@ -10,12 +10,14 @@
     string Cell(decimal v, StatCol c) => c.Pct ? Fmt.Pct(v) : c.Money ? Fmt.Money(v) : v.ToString("N0");
     // Giá trị gốc của ô cho wwwroot/js/stats-chart.js vẽ biểu đồ từ chính bảng này.
     string Raw(decimal v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
-    // Kiểu biểu đồ theo bảng: hóa đơn theo thời gian là đường, thu - chi theo kỳ là cột nhóm, loại sản phẩm là biểu đồ tròn, còn lại là thanh xếp hạng.
-    string ChartOf(string key) => key switch { "range" => "time", "period" => "columns", "category" => "donut", _ => "bars" };
+    // Kiểu biểu đồ theo bảng: hóa đơn theo thời gian là đường, thu - chi theo kỳ là cột nhóm, loại sản phẩm là biểu đồ tròn, top 10 sản phẩm theo quý là thanh chồng từng quý, còn lại là thanh xếp hạng.
+    string ChartOf(string key) => key switch { "range" => "time", "period" => "columns", "category" => "donut", "productq" => "stack", _ => "bars" };
     // Tiêu đề biểu đồ của từng bảng.
-    string ChartTitle(StatTable t) => t.Key switch { "category" => "Cơ cấu doanh thu theo loại sản phẩm", "range" => "Doanh thu theo thời gian", "period" => "So sánh thu, chi và lợi nhuận", "employee" => "Xếp hạng doanh thu nhân viên", "customer" => "Khách hàng mua nhiều nhất", _ => "Sản phẩm doanh thu cao nhất" };
+    string ChartTitle(StatTable t) => t.Key switch { "category" => "Cơ cấu doanh thu theo loại sản phẩm", "range" => "Doanh thu theo thời gian", "period" => "So sánh thu, chi và lợi nhuận", "employee" => "Xếp hạng doanh thu nhân viên", "customer" => "Khách hàng mua nhiều nhất", "productq" => $"Doanh thu từng quý của top 10 sản phẩm năm {Model.Year}", _ => "Sản phẩm doanh thu cao nhất" };
     // Mô tả dưới tên bảng: khoảng ngày và số dòng.
-    string TableSub(StatTable t) => $"Từ {Model.From:dd/MM/yyyy} đến {Model.To:dd/MM/yyyy} · {t.Rows.Count:N0} dòng";
+    string TableSub(StatTable t) => t.Key == "productq" ? $"Năm {Model.Year} · 10 sản phẩm doanh thu cả năm cao nhất, chia theo quý" : $"Từ {Model.From:dd/MM/yyyy} đến {Model.To:dd/MM/yyyy} · {t.Rows.Count:N0} dòng";
+    bool byYear = Model.Kind == "product";
+    int? yearArg = byYear ? Model.Year : null;
     // Ô tăng / giảm của bảng loại sản phẩm: so doanh thu (cột 1) với kỳ trước (cột 3).
     (string Text, string Cls) Growth(decimal cur, decimal old) => old == 0 ? ("—", "muted") : ($"{(cur >= old ? "+" : "")}{((cur - old) / old * 100).ToString("0.#", vi)}%", cur >= old ? "up" : "down");
     // Đường dẫn trang với khoảng ngày from – to (null là giữ như hiện tại) và nhóm kỳ g.
@@ -47,8 +49,8 @@
     </div>
     <div class="head-actions stat-actions">
         <button type="button" class="btn-outline" onclick="window.print()">@Icons.Svg("printer", 18) In báo cáo</button>
-        <a class="btn-outline" asp-action="Pdf" asp-route-from="@linkFrom" asp-route-to="@linkTo" asp-route-kind="@Model.Kind" asp-route-group="@Model.Group">@Icons.Svg("download", 18) Tải PDF</a>
-        <a class="btn-primary" asp-action="Export" asp-route-from="@linkFrom" asp-route-to="@linkTo" asp-route-kind="@Model.Kind" asp-route-group="@Model.Group">@Icons.Svg("download", 18) Xuất Excel</a>
+        <a class="btn-outline" asp-action="Pdf" asp-route-from="@linkFrom" asp-route-to="@linkTo" asp-route-kind="@Model.Kind" asp-route-group="@Model.Group" asp-route-year="@yearArg">@Icons.Svg("download", 18) Tải PDF</a>
+        <a class="btn-primary" asp-action="Export" asp-route-from="@linkFrom" asp-route-to="@linkTo" asp-route-kind="@Model.Kind" asp-route-group="@Model.Group" asp-route-year="@yearArg">@Icons.Svg("download", 18) Xuất Excel</a>
     </div>
 </div>
 
@@ -65,6 +67,25 @@
     }
 </nav>
 
+@if (byYear)
+{
+    @* Tab Theo sản phẩm: luôn xem trọn một năm nên chỉ chọn năm (đổi là tải lại trang). *@
+    <form class="card stat-filter" method="get" asp-action="Index">
+        <input type="hidden" name="kind" value="product" />
+        <label class="sf-field">
+            <span class="sf-label">Năm</span>
+            <select class="sf-input" name="year" onchange="this.form.submit()">
+                @for (int y = Math.Max(DateTime.Today.Year, Model.Year); y >= Math.Min(Model.FirstYear, Model.Year); y--)
+                {
+                    <option value="@y" selected="@(y == Model.Year)">@y@(y == DateTime.Today.Year ? " (năm hiện hành)" : "")</option>
+                }
+            </select>
+        </label>
+        <p class="sf-note">Theo sản phẩm · năm @Model.Year (Quý 1 – Quý 4) · so với năm @(Model.Year - 1)</p>
+    </form>
+}
+else
+{
 <form class="card stat-filter" method="get" asp-action="Index" onsubmit="this.querySelectorAll('input[data-auto=&quot;1&quot;]').forEach(function (i) { if (i.value === i.defaultValue) i.disabled = true; })">
     <input type="hidden" name="kind" value="@Model.Kind" />
     <input type="hidden" name="top" value="@Model.TopSort" />
@@ -105,6 +126,7 @@
     <button type="submit" class="btn-primary sf-go">Xem thống kê</button>
     <p class="sf-note">@kindText · @Model.From.ToString("dd/MM/yyyy") – @Model.To.ToString("dd/MM/yyyy") · so với kỳ trước @Model.PrevFrom.ToString("dd/MM/yyyy") – @Model.PrevTo.ToString("dd/MM/yyyy")</p>
 </form>
+}
 
 <div class="stat-kpis">
     @foreach (var k in Model.Kpis)
@@ -177,6 +199,9 @@
     </section>
 }
 
+@* Tab Theo sản phẩm đã có bảng top 10 theo quý ở trên nên không lặp khối Top 10 bán chạy. *@
+@if (!byYear)
+{
 <section class="card pad stat-top" aria-labelledby="top10-title">
     <div class="st-head">
         <div>
@@ -220,6 +245,7 @@
         </div>
     }
 </section>
+}
 
 @section Scripts {
     <script src="~/js/stats-chart.js" asp-append-version="true"></script>

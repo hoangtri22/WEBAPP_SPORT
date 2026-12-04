@@ -81,6 +81,8 @@ public class MyOrder
 public record PromoInfo(string Code, string Name, decimal Percent, decimal? MaxDiscount, string? Tier, DateTime End);
 // Voucher khách dùng được kèm số tiền giảm.
 public record UsablePromo(PromoInfo Promo, decimal Discount);
+// Voucher đang chạy nhưng khách chưa dùng được cho đơn hiện tại, kèm lý do (thiếu tiền đơn, sai hạng, không còn là khách mới...).
+public record UnavailablePromo(PromoInfo Promo, string Reason);
 
 // Một mã voucher trong chiến dịch khuyến mãi tổng hợp.
 public record CampaignVoucherView(string Code, decimal Percent);
@@ -96,8 +98,8 @@ public record OrderPromo(int CtkmId, string Name, decimal Threshold, decimal Per
 // Mức giảm theo đơn đang áp dụng.
 public record AppliedOrderPromo(int CtkmId, string Name, decimal Discount);
 
-// Sản phẩm gợi ý mua thêm ở giỏ hàng.
-public record UpsellItem(int ProductId, string Name, string? Image, decimal Price, int? VariantId);
+// Sản phẩm gợi ý mua thêm ở giỏ hàng: VariantId chỉ có khi sản phẩm còn đúng 1 biến thể (app mobile dùng); AddVariantId là biến thể còn hàng rẻ nhất, web dùng cho nút Thêm vào giỏ.
+public record UpsellItem(int ProductId, string Name, string? Image, decimal Price, int? VariantId, int AddVariantId = 0);
 
 // Gợi ý mua thêm để đạt mức giảm kế tiếp.
 public record CartUpsell(string Name, decimal Missing, decimal Percent, decimal Discount, List<UpsellItem> Items);

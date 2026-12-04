@@ -59,7 +59,7 @@ public sealed record GoogleExchangeRequest([Required, StringLength(64)] string T
 public sealed record FeedbackRequest(
     [Range(1, int.MaxValue)] int ProductId,
     [Range(1, 5)] int Stars,
-    [Required, StringLength(1000)] string Content,
+    [StringLength(1000)] string? Content,
     [Range(1, int.MaxValue)] int? OrderId = null);
 
 // Câu trả lời cho một câu hỏi khảo sát.

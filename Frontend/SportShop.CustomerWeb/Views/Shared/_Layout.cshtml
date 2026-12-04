@@ -108,6 +108,7 @@
     @if (TempData["ShopNotice"] is string shopNotice) { <script>showToast(@Json.Serialize(shopNotice));</script> }
     @if (TempData["ShopError"] is string shopError) { <script>showToast(@Json.Serialize(shopError));</script> }
     @if (TempData["CartAdded"] is string cartAdded) { <script>(function () { var d = JSON.parse(@Json.Serialize(cartAdded)); showCartNotice(true, 'Đã thêm vào giỏ hàng', d.text, d.image); })();</script> }
+    @if (TempData["StockError"] is string stockError) { <script>showCartNotice(false, 'Vượt quá số lượng tồn kho', @Json.Serialize(stockError));</script> }
     @if (TempData["CartAddError"] is string cartAddError) { <script>showCartNotice(false, 'Chưa thêm được vào giỏ', @Json.Serialize(cartAddError));</script> }
     @await RenderSectionAsync("Scripts", required: false)
 </body>

@@ -302,7 +302,7 @@ public class CustomerStore(IConfiguration config)
         using var c = Open();
         return c.Query<FeedbackDbRow>("""
             SELECT ph.ma_phan_hoi AS Id, COALESCE(sp.ten_san_pham, ph.tieu_de, 'Phản hồi chung') AS Product,
-                   ph.noi_dung AS Text, ph.ngay_gui AS SentAt, ph.trang_thai AS Status,
+                   IF(ph.noi_dung = '', '(Chỉ chấm sao, không ghi nội dung)', ph.noi_dung) AS Text, ph.ngay_gui AS SentAt, ph.trang_thai AS Status,
                    (SELECT t.noi_dung FROM TRA_LOI_PHAN_HOI t WHERE t.ma_phan_hoi = ph.ma_phan_hoi
                      ORDER BY t.ma_tra_loi DESC LIMIT 1) AS Reply
             FROM PHAN_HOI ph LEFT JOIN SAN_PHAM sp ON sp.ma_san_pham = ph.ma_san_pham
@@ -417,9 +417,11 @@ public class CustomerStore(IConfiguration config)
     }
 
     // Gửi phản hồi từ mobile: kiểm tra sản phẩm đã nhận trong đơn da_giao rồi gọi SendFeedback(). Gọi từ FeedbackController của API.
-    public string? AddPurchasedFeedback(int customerId, int productId, int stars, string content, int? orderId = null)
+    public string? AddPurchasedFeedback(int customerId, int productId, int stars, string? content, int? orderId = null)
     {
-        if (stars is < 1 or > 5 || string.IsNullOrWhiteSpace(content) || content.Length > 1000) return "Phản hồi không hợp lệ.";
+        // Nội dung không bắt buộc: khách có thể chỉ chấm sao, khi đó lưu chuỗi rỗng (cột noi_dung NOT NULL).
+        content = (content ?? "").Trim();
+        if (stars is < 1 or > 5 || content.Length > 1000) return "Phản hồi không hợp lệ.";
         using var c = Open();
         var allowed = c.ExecuteScalar<int>("""
             SELECT COUNT(*) FROM DON_HANG d JOIN CHI_TIET_DON_HANG ct ON ct.ma_don_hang=d.ma_don_hang
@@ -428,7 +430,7 @@ public class CustomerStore(IConfiguration config)
               AND sp.trang_thai='hien' AND (@orderId IS NULL OR d.ma_don_hang=@orderId)
             """, new { customerId, productId, orderId });
         if (allowed == 0) return "Bạn chỉ gửi được phản hồi cho sản phẩm đã mua và đã nhận hàng.";
-        SendFeedback(customerId, productId, stars, content.Trim());
+        SendFeedback(customerId, productId, stars, content);
         return null;
     }
 

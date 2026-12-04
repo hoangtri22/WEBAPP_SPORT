@@ -94,9 +94,9 @@ public class CustomerController(DbStatus db, CustomerStore store, ShopStore shop
             live ? store.Feedbacks(CustomerId) : StoreData.Feedbacks));
     }
 
-    // Gửi phản hồi sản phẩm: kiểm tra khách đã nhận hàng (HasReceivedProduct()), số sao, nội dung rồi gọi CustomerStore.SendFeedback() thêm vào bảng PHAN_HOI.
+    // Gửi phản hồi sản phẩm: kiểm tra khách đã nhận hàng (HasReceivedProduct()), số sao, độ dài nội dung (được để trống, chỉ chấm sao) rồi gọi CustomerStore.AddPurchasedFeedback() thêm vào bảng PHAN_HOI.
     [HttpPost, ValidateAntiForgeryToken]
-    public IActionResult Feedback(int product, int stars, string content, int? order = null)
+    public IActionResult Feedback(int product, int stars, string? content, int? order = null)
     {
         if (!db.IsConnected) return RedirectToAction(nameof(Feedback));
         content = (content ?? "").Trim();
@@ -104,7 +104,6 @@ public class CustomerController(DbStatus db, CustomerStore store, ShopStore shop
             !store.Products().Any(p => p.Id == product) ? "Vui lòng chọn sản phẩm." :
             !HasReceivedProduct(product, order) ? "Bạn chỉ gửi được phản hồi cho sản phẩm đã mua và đã nhận hàng." :
             stars is < 1 or > 5 ? "Vui lòng chọn số sao đánh giá." :
-            content.Length == 0 ? "Vui lòng nhập nội dung phản hồi." :
             content.Length > 1000 ? "Nội dung phản hồi tối đa 1000 ký tự." : null;
         if (error == null) error = store.AddPurchasedFeedback(CustomerId, product, stars, content, order);
 

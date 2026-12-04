@@ -135,17 +135,23 @@ public class ShopStore(IConfiguration config, CartStore carts, CatalogCache cata
             .Select(r => new PromoInfo(S(r, "ma_voucher"), S(r, "ten_ctkm"), D(r, "phan_tram_giam"), ND(r, "gia_tri_giam_toi_da"), NS(r, "hang_ap_dung"), T(r, "ngay_ket_thuc"))).ToList();
     }
 
-    // Các mã khách dùng được cho đơn hiện tại: lấy voucher đang hiệu lực từ Promos(), kiểm tra từng mã bằng ApplyVoucher(), sắp theo số tiền giảm nhiều nhất.
-    public List<UsablePromo> UsablePromos(int customerId, decimal subtotal)
+    // Các mã khách dùng được cho đơn hiện tại (app mobile dùng), lấy từ PromoChoices().
+    public List<UsablePromo> UsablePromos(int customerId, decimal subtotal) => PromoChoices(customerId, subtotal).Usable;
+
+    // Chia voucher đang hiệu lực (Promos()) theo kết quả ApplyVoucher(): mã dùng được sắp theo số tiền giảm nhiều nhất, mã chưa dùng được kèm lý do để trang thanh toán hiện mờ.
+    public (List<UsablePromo> Usable, List<UnavailablePromo> Unavailable) PromoChoices(int customerId, decimal subtotal)
     {
-        var list = new List<UsablePromo>();
+        var usable = new List<UsablePromo>();
+        var unavailable = new List<UnavailablePromo>();
         using var c = Open();
         foreach (var p in Promos())
         {
-            try { list.Add(new UsablePromo(p, ApplyVoucher(c, null, p.Code, customerId, subtotal).Discount)); }
-            catch (OrderError) { }
+            try { usable.Add(new UsablePromo(p, ApplyVoucher(c, null, p.Code, customerId, subtotal).Discount)); }
+            catch (OrderError e) { unavailable.Add(new UnavailablePromo(p, e.Message)); }
         }
-        return list.OrderByDescending(x => x.Discount).ThenBy(x => x.Promo.Code).ToList();
+        // Mã chỉ cần mua thêm (thiếu tiền đơn) đứng trước, các lý do khác (hạng, sinh nhật, khách mới...) xếp sau.
+        return (usable.OrderByDescending(x => x.Discount).ThenBy(x => x.Promo.Code).ToList(),
+                unavailable.OrderBy(x => x.Reason.Contains("mua thêm") ? 0 : 1).ToList());
     }
 
     // Các chương trình khuyến mãi tổng hợp đang diễn ra (gồm cả 3 phần: mã voucher, mức giảm hóa đơn, sản phẩm giảm giá).
@@ -252,7 +258,14 @@ public class ShopStore(IConfiguration config, CartStore carts, CatalogCache cata
             if (stock is null) return "Sản phẩm này hiện không bán.";
             long want = (long)cart.GetValueOrDefault(variantId) + qty;
             if (want > 999) return "Mỗi biến thể được mua tối đa 999 sản phẩm.";
-            if (want > stock) return stock == 0 ? "Sản phẩm đã hết hàng." : $"Chỉ còn {stock} sản phẩm trong kho.";
+            if (want > stock)
+            {
+                int have = cart.GetValueOrDefault(variantId);
+                return stock == 0 ? "Sản phẩm đã hết hàng."
+                    : have == 0 ? $"Vượt quá tồn kho: sản phẩm này chỉ còn {stock} sản phẩm."
+                    : have >= stock ? $"Vượt quá tồn kho: giỏ hàng đã có {have}, bằng toàn bộ {stock} sản phẩm còn trong kho."
+                    : $"Vượt quá tồn kho: kho còn {stock}, giỏ hàng đã có {have} nên chỉ thêm được tối đa {stock - have} sản phẩm.";
+            }
             cart[variantId] = (int)want;
             return null;
         });
@@ -340,7 +353,7 @@ public class ShopStore(IConfiguration config, CartStore carts, CatalogCache cata
         return new ReceiverInfo(k == null ? "" : S(k, "ten"), k == null ? "" : S(k, "so_dien_thoai"), "");
     }
 
-    // Kiểm tra voucher (KM_THEO_VOUCHER, CTKM): còn hạn, đúng hạng, mã khách mới ở lần mua đầu, mã sinh nhật trong tháng sinh, còn lượt theo Catalog.VoucherUseLimit(); trả mã CTKM và số tiền giảm.
+    // Kiểm tra voucher (KM_THEO_VOUCHER, CTKM): còn hạn, đúng hạng, mã khách mới ở lần mua đầu, mã sinh nhật trong tháng sinh, còn lượt theo Catalog.VoucherUseLimit(), đơn đạt mức tiền thấp nhất của chương trình; trả mã CTKM và số tiền giảm.
     (int CtkmId, decimal Discount) ApplyVoucher(MySqlConnection c, MySqlTransaction? tx, string code, int customerId, decimal subtotal)
     {
         // Đang đặt hàng (có giao dịch): khóa dòng chương trình để nhiều khách đặt cùng lúc lần lượt kiểm tra lượt dùng, không vượt giới hạn.
@@ -370,6 +383,9 @@ public class ShopStore(IConfiguration config, CartStore carts, CatalogCache cata
                 WHERE l.ma_ctkm=@ctId AND l.ma_khach_hang=@customerId AND d.ma_ctkm = l.ma_ctkm
                 """, new { ctId, customerId }, tx) >= per)
             throw new OrderError($"Bạn đã dùng hết số lần cho phép của nhóm mã này (tối đa {per} lần).");
+        // Mã thuộc chương trình có mức tiền hóa đơn (KM_THEO_DH) chỉ dùng khi đơn đạt mức thấp nhất của chương trình đó.
+        if (c.ExecuteScalar<decimal?>("SELECT MIN(muc_tien_don_hang) FROM KM_THEO_DH WHERE ma_ctkm=@ctId", new { ctId }, tx) is decimal minOrder && subtotal < minOrder)
+            throw new OrderError($"Áp dụng cho đơn từ {Fmt.Money(minOrder)}, mua thêm {Fmt.Money(minOrder - subtotal)} để dùng mã này.");
         decimal discount = Math.Round(subtotal * D(km, "phan_tram_giam") / 100, 0);
         if (ND(km, "gia_tri_giam_toi_da") is decimal max) discount = Math.Min(discount, max);
         return (ctId, discount);
@@ -382,11 +398,17 @@ public class ShopStore(IConfiguration config, CartStore carts, CatalogCache cata
         catch (OrderError e) { return (0, e.Message); }
     }
 
-    // Mức giảm theo đơn còn dùng được cho khách: KM_THEO_DH JOIN CTKM, lọc còn hạn, còn lượt, đúng hạng và chưa vượt giới hạn mỗi khách; đang đặt hàng thì khóa dòng chương trình.
+    // Mức giảm theo đơn còn dùng được cho khách: KM_THEO_DH JOIN CTKM, lọc còn hạn, còn lượt, đúng hạng và chưa vượt giới hạn mỗi khách; chương trình sinh nhật chỉ áp trong tháng sinh, chương trình khách mới chỉ áp khi chưa có đơn (như ApplyVoucher()); đang đặt hàng thì khóa dòng chương trình.
     List<OrderPromo> OrderPromos(MySqlConnection c, MySqlTransaction? tx, int customerId)
     {
-        var member = c.Query("SELECT hang_thanh_vien, tong_chi_tieu FROM KHACH_HANG WHERE ma_khach_hang=@customerId", new { customerId }, tx).Cast<IDictionary<string, object?>>().First();
+        var member = c.Query("""
+            SELECT hang_thanh_vien, tong_chi_tieu, ngay_sinh,
+                   (SELECT COUNT(*) FROM DON_HANG WHERE ma_khach_hang = @customerId AND trang_thai_don_hang <> 'da_huy') AS so_don
+            FROM KHACH_HANG WHERE ma_khach_hang=@customerId
+            """, new { customerId }, tx).Cast<IDictionary<string, object?>>().First();
         string tier = MemberTier.Effective(S(member, "hang_thanh_vien"), D(member, "tong_chi_tieu"));
+        bool birthdayMonth = Catalog.IsBirthdayMonth(member["ngay_sinh"] as DateTime?, DateTime.Today);
+        bool firstOrder = Convert.ToInt64(member["so_don"]) == 0;
         string lockRow = tx != null ? " FOR UPDATE OF ct" : "";
         return c.Query($"""
             SELECT d.ma_ctkm, ct.ten_ctkm, d.muc_tien_don_hang, d.phan_tram_giam, ct.gia_tri_giam_toi_da
@@ -400,6 +422,7 @@ public class ShopStore(IConfiguration config, CartStore carts, CatalogCache cata
                     WHERE l.ma_ctkm = ct.ma_ctkm AND l.ma_khach_hang = @customerId AND dh.ma_ctkm = l.ma_ctkm))
             ORDER BY d.muc_tien_don_hang{lockRow}
             """, new { tier, customerId }, tx).Cast<IDictionary<string, object?>>()
+            .Where(r => (birthdayMonth || !Catalog.IsBirthdayPromo(S(r, "ten_ctkm"))) && (firstOrder || !Catalog.IsNewCustomerPromo(S(r, "ten_ctkm"))))
             .Select(r => new OrderPromo(I(r, "ma_ctkm"), S(r, "ten_ctkm"), D(r, "muc_tien_don_hang"), D(r, "phan_tram_giam"), ND(r, "gia_tri_giam_toi_da"))).ToList();
     }
 
@@ -421,7 +444,7 @@ public class ShopStore(IConfiguration config, CartStore carts, CatalogCache cata
         return BestOf(OrderPromos(c, null, customerId), subtotal);
     }
 
-    // Gợi ý mua thêm ở giỏ hàng: tìm mức giảm gần nhất chưa đạt (cao hơn mức đang có), rồi chọn tối đa 4 sản phẩm còn hàng từ CatalogCache (tính giá sau giảm KM_THEO_SP), ưu tiên món rẻ nhất đủ bù phần thiếu.
+    // Gợi ý mua thêm ở giỏ hàng: tìm mức giảm gần nhất chưa đạt (cao hơn mức đang có), rồi chọn tối đa 4 sản phẩm còn hàng từ CatalogCache (tính giá sau giảm KM_THEO_SP), ưu tiên món rẻ nhất đủ bù phần thiếu; mỗi món kèm biến thể còn hàng rẻ nhất để nút Thêm vào giỏ thêm thẳng.
     public CartUpsell? OrderUpsell(int customerId, List<CartLine> lines, decimal subtotal)
     {
         using var c = Open();
@@ -437,8 +460,9 @@ public class ShopStore(IConfiguration config, CartStore carts, CatalogCache cata
             .Select(x =>
             {
                 decimal pct = snap.ActivePromo(x.Product.Id)?.Percent ?? 0m;
-                decimal price = CatalogCache.SalePrice(x.Sellable.Min(v => v.Price), pct);
-                return new UpsellItem(x.Product.Id, x.Product.Name, x.Product.Variants.FirstOrDefault(v => v.Image != null)?.Image, price, x.Sellable.Count == 1 ? x.Sellable[0].Id : null);
+                var cheapest = x.Sellable.OrderBy(v => v.Price).ThenBy(v => v.Id).First();
+                decimal price = CatalogCache.SalePrice(cheapest.Price, pct);
+                return new UpsellItem(x.Product.Id, x.Product.Name, x.Product.Variants.FirstOrDefault(v => v.Image != null)?.Image, price, x.Sellable.Count == 1 ? x.Sellable[0].Id : null, cheapest.Id);
             })
             .ToList();
         var chosen = items.Where(i => i.Price >= missing).OrderBy(i => i.Price).Concat(items.Where(i => i.Price < missing).OrderByDescending(i => i.Price)).Take(4).ToList();

@@ -69,7 +69,7 @@ public class CartController(DbStatus db, ShopStore shop, GuestStore guests) : Co
         return Url.IsLocalUrl(back) ? Redirect(back) : RedirectToAction(nameof(Index));
     }
 
-    // Sửa số lượng một dòng giỏ: giới hạn theo tồn kho rồi gọi ShopStore.SetQty().
+    // Sửa số lượng một dòng giỏ: vượt tồn kho thì đưa về mức tồn và báo qua TempData["StockError"] (_Layout hiện khung thông báo), rồi gọi ShopStore.SetQty().
     [HttpPost, ValidateAntiForgeryToken]
     public IActionResult Update(int variantId, int qty)
     {
@@ -77,7 +77,7 @@ public class CartController(DbStatus db, ShopStore shop, GuestStore guests) : Co
         var line = shop.CartLines(HttpContext.Session).FirstOrDefault(l => l.VariantId == variantId);
         if (line != null && qty > line.Stock)
         {
-            TempData["ShopError"] = $"\"{line.Name}\" chỉ còn {line.Stock} sản phẩm trong kho.";
+            TempData["StockError"] = $"\"{line.Name}{(string.IsNullOrEmpty(line.Label) ? "" : " (" + line.Label + ")")}\" chỉ còn {line.Stock} sản phẩm trong kho, số lượng trong giỏ đã được đưa về {line.Stock}.";
             qty = line.Stock;
         }
         shop.SetQty(HttpContext.Session, variantId, qty);
@@ -104,12 +104,12 @@ public class CartController(DbStatus db, ShopStore shop, GuestStore guests) : Co
         var receiver = shop.Receiver(ShopperId);
         // Khách chưa để lại số điện thoại thì để trống thông tin nhận hàng (không điền tên hồ sơ tạm).
         if (!LoggedIn && string.IsNullOrEmpty(receiver.Phone)) receiver = new ReceiverInfo("", "", "");
-        return View(BuildCheckout(lines, receiver, 0, null));
+        return View(BuildCheckout(lines, receiver, 0, null, pickBest: true));
     }
 
     // Đặt hàng: nút "Áp dụng" (apply) chỉ tính lại mã giảm giá; ngược lại gọi ShopStore.PlaceOrder() ghi đơn vào MySQL, xóa giỏ rồi chuyển sang trang Done.
     [HttpPost, ValidateAntiForgeryToken]
-    public IActionResult Checkout(string name, string phone, string address, int payMethod, string? voucher, string? apply)
+    public IActionResult Checkout(string name, string phone, string address, int payMethod, string? voucher, string? apply, string? voucherCode)
     {
         if (!db.IsConnected) return View("~/Views/Shop/NoDb.cshtml");
         if (ShopperId == 0) return RedirectToAction(nameof(Index));
@@ -119,13 +119,15 @@ public class CartController(DbStatus db, ShopStore shop, GuestStore guests) : Co
 
         if (apply != null)
         {
+            // Khách tự gõ mã rồi bấm "Áp dụng": dùng mã gõ thay cho mã đang chọn trong danh sách.
+            if (!string.IsNullOrWhiteSpace(voucherCode)) voucher = voucherCode.Trim().ToUpperInvariant();
             var vm = BuildCheckout(lines, to, payMethod, voucher);
             return View(vm);
         }
 
         if (lines.Any(l => !l.Enough))
         {
-            TempData["ShopError"] = "Có sản phẩm vượt quá tồn kho, vui lòng chỉnh lại số lượng trong giỏ hàng.";
+            TempData["StockError"] = "Có sản phẩm vượt quá tồn kho, vui lòng chỉnh lại số lượng trong giỏ hàng.";
             return RedirectToAction(nameof(Index));
         }
         int? orderId; string? error;
@@ -174,18 +176,24 @@ public class CartController(DbStatus db, ShopStore shop, GuestStore guests) : Co
         return RedirectToAction("Login", "Account");
     }
 
-    // Dữ liệu cho Checkout.cshtml: giảm giá qua ShopStore.PreviewVoucher() (không chọn mã thì BestOrderPromo()), mã dùng được qua UsablePromos(), phí ship qua ShippingFor(), phương thức qua PaymentMethods().
-    CheckoutVm BuildCheckout(List<CartLine> lines, ReceiverInfo to, int payMethod, string? voucher)
+    // Dữ liệu cho Checkout.cshtml: giảm giá qua ShopStore.PreviewVoucher() (không chọn mã thì BestOrderPromo()), mã dùng được và chưa dùng được qua PromoChoices(), phí ship qua ShippingFor(), phương thức qua PaymentMethods(); mới vào trang (pickBest) thì tự chọn mã giảm nhiều nhất nếu hơn mức giảm tự động.
+    CheckoutVm BuildCheckout(List<CartLine> lines, ReceiverInfo to, int payMethod, string? voucher, bool pickBest = false)
     {
         decimal subtotal = lines.Sum(l => l.Amount), discount = 0; string? voucherError = null;
-        AppliedOrderPromo? orderPromo = null;
+        AppliedOrderPromo? orderPromo = null, auto = shop.BestOrderPromo(ShopperId, subtotal);
+        var (promos, unavailable) = LoggedIn ? shop.PromoChoices(CustomerId, subtotal) : ([], []);
+        bool picked = pickBest && promos.Count > 0 && promos[0].Discount > (auto?.Discount ?? 0);
+        if (picked) voucher = promos[0].Promo.Code;
+        string? typed = null;
         if (LoggedIn && !string.IsNullOrWhiteSpace(voucher)) (discount, voucherError) = shop.PreviewVoucher(CustomerId, voucher, subtotal);
-        else if ((orderPromo = shop.BestOrderPromo(ShopperId, subtotal)) != null) discount = orderPromo.Discount;
+        // Mã không dùng được: báo lỗi, giữ mã trong ô nhập để khách sửa, đơn quay về mức giảm tự động như khi không dùng mã.
+        if (voucherError != null) { typed = voucher; voucher = null; }
+        if (string.IsNullOrWhiteSpace(voucher) && (orderPromo = auto) != null) discount = orderPromo.Discount;
         return new CheckoutVm
         {
-            Lines = lines, To = to, Methods = shop.PaymentMethods(), PayMethod = payMethod, Voucher = voucher,
-            Subtotal = subtotal, Discount = discount, Ship = ShopStore.ShippingFor(subtotal), VoucherError = voucherError, OrderPromo = orderPromo,
-            Promos = LoggedIn ? shop.UsablePromos(CustomerId, subtotal) : [], IsGuest = !LoggedIn,
+            Lines = lines, To = to, Methods = shop.PaymentMethods(), PayMethod = payMethod, Voucher = voucher, TypedCode = typed,
+            Subtotal = subtotal, Discount = discount, Ship = ShopStore.ShippingFor(subtotal), VoucherError = voucherError, OrderPromo = orderPromo, AutoPromo = auto,
+            Promos = promos, Unavailable = unavailable, IsGuest = !LoggedIn, BestPicked = picked,
         };
     }
 }
@@ -198,13 +206,21 @@ public class CheckoutVm
     public List<PaymentMethod> Methods { get; init; } = [];
     public int PayMethod { get; init; }
     public string? Voucher { get; init; }
+    // Mã khách tự gõ nhưng không dùng được, giữ lại trong ô nhập kèm thông báo lỗi.
+    public string? TypedCode { get; init; }
     public bool IsGuest { get; init; }
     public decimal Subtotal { get; init; }
     public decimal Discount { get; init; }
     public decimal Ship { get; init; }
     public string? VoucherError { get; init; }
     public AppliedOrderPromo? OrderPromo { get; init; }
+    // Mức giảm theo tiền hóa đơn khách được tự áp khi không dùng mã (hiện ở lựa chọn "Không dùng mã" kể cả khi đang chọn mã khác).
+    public AppliedOrderPromo? AutoPromo { get; init; }
     public List<UsablePromo> Promos { get; init; } = [];
+    // Mã đang chạy nhưng chưa dùng được cho đơn này, hiện mờ kèm lý do.
+    public List<UnavailablePromo> Unavailable { get; init; } = [];
+    // Mã đang chọn do hệ thống tự chọn vì giảm nhiều nhất (lần đầu vào trang thanh toán).
+    public bool BestPicked { get; init; }
     public string? Error { get; set; }
     public decimal Total => Math.Max(0, Subtotal - Discount) + Ship;
 }

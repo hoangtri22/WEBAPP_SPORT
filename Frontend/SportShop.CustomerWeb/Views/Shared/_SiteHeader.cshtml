@@ -5,7 +5,9 @@
     int cartCount = ViewData["CartCount"] as int? ?? 0;
     string controller = ViewContext.RouteData.Values["controller"] as string ?? "";
     string action = ViewContext.RouteData.Values["action"] as string ?? "";
-    string current = controller == "Home" ? "home" : controller == "Customer" ? action.ToLowerInvariant() : "";
+    string current = controller == "Home" ? "home"
+        : controller == "Shop" && action != "Promotions" ? "products"
+        : controller == "Customer" ? action.ToLowerInvariant() : "";
     // Trả lớp active cho mục đang mở.
     string On(string key) => current == key ? "active" : "";
 }
@@ -19,6 +21,7 @@
     <a class="logo" asp-controller="Home" asp-action="Index"><span class="logo-mark">@Icons.Svg("activity", 21)</span><span class="logo-text">SPORT<b>SHOP</b></span></a>
     <nav>
         <a class="@On("home")" asp-controller="Home" asp-action="Index">Trang chủ</a>
+        <a class="@On("products")" asp-controller="Shop" asp-action="Index">Sản phẩm</a>
         <a class="@On("profile")" asp-controller="Customer" asp-action="Profile">Chỉnh sửa thông tin</a>
         <a class="@On("orders")" asp-controller="Customer" asp-action="Orders">Đơn hàng</a>
         <a class="@On("feedback")" asp-controller="Customer" asp-action="Feedback">Gửi phản hồi</a>

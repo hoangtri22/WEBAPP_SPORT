@@ -30,7 +30,7 @@
             </div>
             <input type="hidden" name="stars" id="stars" value="0" />
         </div>
-        <label>Nội dung phản hồi<textarea name="content" placeholder="Hãy chia sẻ điều bạn thích hoặc góp ý để sản phẩm tốt hơn..."></textarea></label>
+        <label>Nội dung phản hồi (không bắt buộc)<textarea name="content" maxlength="1000" placeholder="Có thể để trống nếu chỉ muốn chấm sao. Hãy chia sẻ điều bạn thích hoặc góp ý để sản phẩm tốt hơn..."></textarea></label>
         <div class="customer-form-actions">
             <a class="btn btn-secondary" asp-controller="Home" asp-action="Index">Hủy</a>
             <button type="submit" class="btn btn-primary" data-needs-db>@Icons.Svg("send", 17) Gửi phản hồi</button>

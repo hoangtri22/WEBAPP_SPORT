@@ -409,7 +409,8 @@ public class ShopData
             int? order = NI(r, "ma_don_hang");
             string? target = NS(r, "ten_san_pham") ?? NS(r, "so_hoa_don") ?? (order != null ? $"DH{order:D5}" : null);
             return new FeedbackItem(I(r, "ma_phan_hoi"), I(r, "ma_khach_hang"), S(r, "loai"), NI(r, "so_sao"),
-                S(r, "tieu_de"), S(r, "noi_dung"), T(r, "ngay_gui"), target, S(r, "trang_thai"), B(r, "an_hien"),
+                // Khách chỉ chấm sao (nội dung rỗng): hiện dòng ghi chú thay cho ô trống.
+                S(r, "tieu_de"), S(r, "noi_dung") is { Length: > 0 } text ? text : "(Khách chỉ chấm sao, không ghi nội dung)", T(r, "ngay_gui"), target, S(r, "trang_thai"), B(r, "an_hien"),
                 NS(r, "tl_noi_dung"), NT(r, "ngay_tra_loi"), NI(r, "tl_nhan_vien"));
         }).ToList();
 

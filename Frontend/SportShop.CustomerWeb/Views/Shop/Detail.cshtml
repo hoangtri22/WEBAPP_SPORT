@@ -105,9 +105,10 @@
         })();
     </script>
     <script>
-        // Chọn biến thể: giá, ảnh, tồn kho lấy từ data-* của ô chọn; nút tăng giảm giới hạn theo tồn kho.
+        // Chọn biến thể: giá, ảnh, tồn kho lấy từ data-* của ô chọn; nút tăng giảm giới hạn theo tồn kho, vượt tồn kho thì báo bằng showCartNotice().
         (function () {
             var qty = document.getElementById('qty'); if (!qty) return;
+            function overStock() { showCartNotice(false, 'Vượt quá số lượng tồn kho', 'Phiên bản này chỉ còn ' + qty.max + ' sản phẩm trong kho.'); }
             // Cập nhật giá, ảnh, tồn kho theo biến thể đang chọn; số lượng không vượt tồn kho.
             function sync() {
                 var r = document.querySelector('.variant input:checked'); if (!r) return;
@@ -125,8 +126,16 @@
             document.querySelectorAll('.qty-btn').forEach(function (b) {
                 b.addEventListener('click', function () {
                     var v = (+qty.value || 1) + (+b.dataset.step);
+                    if (v > +qty.max) overStock();
                     qty.value = Math.max(1, Math.min(+qty.max || 1, v));
                 });
+            });
+            qty.addEventListener('input', function () { if (+qty.value > +qty.max) overStock(); });
+            // Bấm Thêm vào giỏ / Mua ngay khi số lượng vượt tồn kho: thay bong bóng mặc định của trình duyệt bằng thông báo rõ ràng, đưa số lượng về mức tối đa.
+            qty.addEventListener('invalid', function (e) {
+                e.preventDefault();
+                if (+qty.value > +qty.max) { overStock(); qty.value = qty.max; }
+                else { qty.value = 1; }
             });
         })();
     </script>

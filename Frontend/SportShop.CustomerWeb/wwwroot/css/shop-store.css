@@ -87,7 +87,16 @@
 .cart-upsell-head strong { color: var(--ink); font-size: 15px; }
 .cart-upsell-head small { color: var(--muted); }
 .cart-upsell-list { display: grid; gap: 10px; }
-.cart-upsell-item { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.cart-upsell-item { position: relative; display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 12px; margin: 0 -8px; padding: 6px 8px; border-radius: 12px; transition: background .15s; }
+.cart-upsell-item:hover { background: #f1f7f5; }
+/* Cả dòng bấm được để mở chi tiết; hai nút nằm trên lớp phủ này. */
+.cart-upsell-link::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.cart-upsell-actions { position: relative; z-index: 1; display: flex; gap: 8px; }
+.cart-upsell-actions form { margin: 0; }
+@media (max-width: 560px) {
+    .cart-upsell-item { grid-template-columns: 56px minmax(0, 1fr); }
+    .cart-upsell-actions { grid-column: 1 / -1; justify-content: flex-end; }
+}
 .cart-upsell-item .cart-img { width: 56px; height: 56px; }
 .cart-upsell-item .btn { height: 36px; padding: 0 12px; font-size: 13px; white-space: nowrap; }
 .cart-upsell-item strong { display: block; font-size: 13.5px; }
@@ -105,6 +114,7 @@
 .pay:has(input:checked) { border-color: var(--teal); background: #edf8f6; }
 .voucher-row { display: flex; gap: 10px; }
 .voucher-row input { margin-top: 0; }
+.voucher-row .btn { flex: 0 0 auto; height: 46px; }
 .field-error { color: #c0392b; display: block; margin-top: 8px; }
 .field-ok { color: #0b7a5a; display: block; margin-top: 8px; font-weight: 600; }
 .form-alert { padding: 12px 16px; border-radius: 10px; background: #fef3f2; border: 1px solid #fecdca; color: #b42318; margin-bottom: 16px; }
@@ -165,6 +175,11 @@
 .voucher-info strong { font-size: 14px; }
 .voucher-info small { color: var(--muted); font-size: 12.5px; }
 .voucher-save { color: var(--orange); font-size: 14px; white-space: nowrap; }
+.voucher-opt.off { cursor: not-allowed; background: #f7f8f8; border-style: dashed; }
+.voucher-opt.off:hover { border-color: var(--line); }
+.voucher-opt.off .voucher-code, .voucher-opt.off .voucher-info strong { opacity: .55; }
+.voucher-opt.off .voucher-code { border-color: var(--muted); color: var(--muted); }
+.voucher-info small.voucher-why { color: var(--orange); }
 
 .adv-search { margin: 0 0 14px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
 .adv-search summary { display: flex; align-items: center; gap: 7px; padding: 8px 14px; font-size: 13.5px; font-weight: 700; cursor: pointer; list-style: none; }

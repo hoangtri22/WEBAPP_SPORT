@@ -381,6 +381,82 @@ function initForm(form) {
             form.querySelectorAll('.p-steps a').forEach(function (x) { x.classList.toggle('on', x === a); });
         });
     });
+    // Ô chọn sản phẩm gõ tên để lọc (không phân biệt dấu): giữ select gốc để gửi form, hiện ô nhập và danh sách gợi ý; sản phẩm đã có ở dòng khác bị làm mờ.
+    function fold(s) { return (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd'); }
+    function makeProductPicker(sel) {
+        if (sel.dataset.picker) return;
+        sel.dataset.picker = '1';
+        var wrap = document.createElement('div'); wrap.className = 'p-pick';
+        var input = document.createElement('input');
+        input.type = 'text'; input.className = 'p-pick-input'; input.autocomplete = 'off';
+        input.placeholder = 'Gõ tên sản phẩm để tìm...'; input.setAttribute('aria-label', 'Tìm sản phẩm');
+        var list = document.createElement('div'); list.className = 'p-pick-list'; list.hidden = true;
+        sel.parentNode.insertBefore(wrap, sel);
+        wrap.appendChild(sel); wrap.appendChild(input); wrap.appendChild(list);
+        sel.hidden = true; sel.tabIndex = -1;
+        var opts = Array.prototype.filter.call(sel.options, function (o) { return o.value; });
+        var shown = [], active = -1;
+        function labelOf() { var o = sel.selectedOptions[0]; return o && o.value ? o.textContent : ''; }
+        function usedElsewhere() {
+            var used = {};
+            (sel.closest('.p-rows') || document).querySelectorAll('select.js-p-sp').forEach(function (s) { if (s !== sel && s.value) used[s.value] = true; });
+            return used;
+        }
+        function render() {
+            var q = fold(input.value.trim()), used = usedElsewhere();
+            var words = q.split(/\s+/).filter(Boolean);
+            shown = opts.filter(function (o) { var t = fold(o.textContent); return words.every(function (w) { return t.indexOf(w) >= 0; }); });
+            list.innerHTML = '';
+            if (!shown.length) { list.innerHTML = '<div class="p-pick-none">Không tìm thấy sản phẩm</div>'; active = -1; return; }
+            shown.forEach(function (o, i) {
+                var item = document.createElement('div');
+                item.className = 'p-pick-item' + (used[o.value] ? ' used' : '') + (o.value === sel.value ? ' sel' : '');
+                item.dataset.i = i;
+                var name = document.createElement('span'); name.textContent = o.textContent; item.appendChild(name);
+                var meta = document.createElement('small');
+                meta.textContent = used[o.value] ? 'Đã có ở dòng khác' : (parseFloat(o.dataset.info) > 0 ? money(parseFloat(o.dataset.info)) : '');
+                item.appendChild(meta);
+                list.appendChild(item);
+            });
+            setActive(Math.max(0, shown.findIndex(function (o) { return !used[o.value]; })));
+        }
+        function setActive(i) {
+            var items = list.querySelectorAll('.p-pick-item');
+            if (!items.length) { active = -1; return; }
+            active = (i + items.length) % items.length;
+            items.forEach(function (el, k) { el.classList.toggle('on', k === active); });
+            items[active].scrollIntoView({ block: 'nearest' });
+        }
+        function open() {
+            var r = input.getBoundingClientRect();
+            wrap.classList.toggle('up', window.innerHeight - r.bottom < 280 && r.top > 280);
+            render(); list.hidden = false;
+        }
+        function close() { list.hidden = true; }
+        function choose(i) {
+            var o = shown[i]; if (!o || usedElsewhere()[o.value]) return;
+            sel.value = o.value; input.value = o.textContent; close();
+            sel.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        input.value = labelOf();
+        input.addEventListener('focus', function () { input.select(); open(); });
+        input.addEventListener('input', function () { open(); });
+        input.addEventListener('keydown', function (e) {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (list.hidden) open(); else setActive(active + (e.key === 'ArrowDown' ? 1 : -1)); }
+            else if (e.key === 'Enter') { e.preventDefault(); if (!list.hidden && active >= 0) choose(active); }
+            else if (e.key === 'Escape' && !list.hidden) { e.preventDefault(); e.stopPropagation(); input.value = labelOf(); close(); }
+        });
+        list.addEventListener('mousedown', function (e) {
+            e.preventDefault();
+            var item = e.target.closest('.p-pick-item'); if (item) choose(+item.dataset.i);
+        });
+        input.addEventListener('blur', function () {
+            // Xóa hết chữ là bỏ chọn; gõ dở mà không chọn thì trả lại tên đang chọn.
+            if (!input.value.trim() && sel.value) { sel.value = ''; sel.dispatchEvent(new Event('change', { bubbles: true })); }
+            input.value = labelOf(); close();
+        });
+    }
+
     form.querySelectorAll('.p-lines').forEach(function (sec) {
         var rows = sec.querySelector('.p-rows'), tpl = sec.querySelector('.prow-tpl'),
             addBtn = sec.querySelector('.js-add-prow'), empty = sec.querySelector('.p-empty');
@@ -402,6 +478,8 @@ function initForm(form) {
         function bind(row) {
             var rem = row.querySelector('.js-rem-prow');
             if (rem) rem.addEventListener('click', function () { row.remove(); syncEmpty(); });
+            var pick = row.querySelector('select.js-p-sp');
+            if (pick) makeProductPicker(pick);
             row.addEventListener('input', function () { updateHint(row); });
             row.addEventListener('change', function () { updateHint(row); });
             updateHint(row);
@@ -412,7 +490,8 @@ function initForm(form) {
             rows.appendChild(tpl.content.cloneNode(true));
             bind(rows.lastElementChild);
             syncEmpty();
-            var focusEl = rows.lastElementChild.querySelector('select,input');
+            var last = rows.lastElementChild;
+            var focusEl = last.querySelector('.p-pick-input') || last.querySelector('select,input');
             if (focusEl) focusEl.focus();
         });
     });

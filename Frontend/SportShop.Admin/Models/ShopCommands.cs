@@ -743,6 +743,9 @@ public class ShopCommands
                 WHERE l.ma_ctkm=@ctId AND l.ma_khach_hang=@customer AND d.ma_ctkm = l.ma_ctkm
                 """, new { ctId, customer }, tx) >= per)
                 throw new UserError($"Khách đã dùng hết số lần cho phép của nhóm voucher này (tối đa {per} lần).");
+            // Voucher thuộc chương trình có mức tiền hóa đơn chỉ dùng khi đơn đạt mức thấp nhất của chương trình (như web khách).
+            if (c.ExecuteScalar<decimal?>("SELECT MIN(muc_tien_don_hang) FROM KM_THEO_DH WHERE ma_ctkm=@ctId", new { ctId }, tx) is decimal minOrder && afterProductSubtotal < minOrder)
+                throw new UserError($"Voucher này áp dụng cho đơn từ {minOrder:N0}đ.");
             orderDiscount = Math.Round(afterProductSubtotal * decimal.Parse(Dec(km, "phan_tram_giam"), CultureInfo.InvariantCulture) / 100m, 0, MidpointRounding.AwayFromZero);
             if (S(km, "gia_tri_giam_toi_da") is { Length: > 0 }) orderDiscount = Math.Min(orderDiscount, decimal.Parse(Dec(km, "gia_tri_giam_toi_da"), CultureInfo.InvariantCulture));
             orderDiscount = Math.Clamp(orderDiscount, 0m, afterProductSubtotal);
@@ -1096,7 +1099,7 @@ public class ShopCommands
         return $"Đã lưu chiến dịch \"{title}\".";
     }
 
-    // Thêm/sửa khảo sát KHAO_SAT cùng câu hỏi CAU_HOI_KHAO_SAT và lựa chọn LUA_CHON_CAU_HOI (giữ nguyên câu hỏi nếu đã có người trả lời).
+    // Thêm/sửa khảo sát KHAO_SAT cùng câu hỏi CAU_HOI_KHAO_SAT và lựa chọn LUA_CHON_CAU_HOI (giữ nguyên câu hỏi nếu đã có người trả lời); tạo mới có thể gửi ngay cho khách qua SendSurvey().
     string SaveSurvey(MySqlConnection c, MySqlTransaction tx, int id, Form f, Ctx me)
     {
         string title = f.S("tieu_de"); var start = f.Date("ngay_bat_dau"); var end = f.Date("ngay_ket_thuc");
@@ -1120,7 +1123,7 @@ public class ShopCommands
         if (id == 0 && questions.Count == 0) throw new UserError("Khảo sát cần có ít nhất một câu hỏi.");
 
         var p = new { title, desc = f.N("mo_ta"), start, end, status, emp = me.EmployeeId, id };
-        bool replaceQuestions = true;
+        bool replaceQuestions = true, isNew = id == 0;
         if (id == 0)
             id = c.ExecuteScalar<int>("""
                 INSERT INTO KHAO_SAT (tieu_de, mo_ta, ngay_bat_dau, ngay_ket_thuc, trang_thai, ma_nhan_vien, ngay_tao) VALUES (@title, @desc, @start, @end, @status, @emp, NOW());
@@ -1147,7 +1150,9 @@ public class ShopCommands
                 foreach (var o in q.Options)
                     c.Execute("INSERT INTO LUA_CHON_CAU_HOI (ma_cau_hoi, noi_dung) VALUES (@qid, @o)", new { qid, o }, tx);
             }
-        return $"Đã lưu khảo sát \"{title}\"" + (replaceQuestions ? $" ({questions.Count} câu hỏi)." : ". Khảo sát đã có người trả lời nên giữ nguyên câu hỏi.");
+        string saved = $"Đã lưu khảo sát \"{title}\"" + (replaceQuestions ? $" ({questions.Count} câu hỏi)." : ". Khảo sát đã có người trả lời nên giữ nguyên câu hỏi.");
+        // Tạo mới có chọn "Gửi ngay khi lưu": gửi luôn qua SendSurvey() trong cùng giao dịch.
+        return isNew && f.S("gui_ngay") == "co" ? saved + " " + SendSurvey(c, tx, id, f) : saved;
     }
 
     // Gửi khảo sát: thêm vào KHAO_SAT_KHACH_HANG cho mọi khách có tài khoản hoạt động hoặc khách trong một nhóm, chuyển khảo sát sang da_gui.

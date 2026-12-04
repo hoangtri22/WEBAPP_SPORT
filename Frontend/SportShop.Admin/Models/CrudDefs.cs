@@ -166,6 +166,8 @@ public static class CrudDefs
             new("ngay_ket_thuc", "Kết thúc", "datetime", true),
             new("trang_thai", "Trạng thái", "select", false, "nhap|Nháp;da_gui|Đang thu thập;da_dong|Đã đóng"),
             new("cau_hoi", "Các câu hỏi", "questions", Wide: true),
+            new("gui_ngay", "Gửi cho khách hàng", "select", false, "khong|Chưa gửi, gửi sau;co|Gửi ngay khi lưu", "Gửi ngay thì khảo sát chuyển sang Đang thu thập. Chỉ gửi cho khách có tài khoản đang hoạt động.", Show: "create"),
+            new("ma_nhom_kh", "Gửi cho", "select", false, "lookup:nhom", "Chọn một nhóm khách hàng, hoặc để \"Tất cả khách\".", Show: "create", ShowWhen: "gui_ngay=co"),
         ]),
 
         new EntityDef("survey_send", "gửi khảo sát",

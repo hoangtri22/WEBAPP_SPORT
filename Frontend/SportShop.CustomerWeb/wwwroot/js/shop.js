@@ -151,3 +151,88 @@ function setCartCount(n) {
     });
     document.querySelectorAll('.shop-mobile-nav a[href$="/Cart"] span').forEach(function (s) { s.textContent = 'Giỏ hàng' + (n > 0 ? ' (' + n + ')' : ''); });
 }
+
+// Hàng nút lọc ở trang cửa hàng (Views/Shared/_AdvancedSearch.cshtml): bấm nút mở bảng chọn, bấm ra ngoài hoặc ESC thì đóng; Áp dụng gửi biểu mẫu GET đến /Shop.
+(function () {
+    var form = document.getElementById('shopFilter');
+    if (!form) return;
+    var backdrop = document.createElement('div');
+    backdrop.className = 'sf-backdrop';
+    document.body.appendChild(backdrop);
+    var current = null;
+
+    // Đóng bảng chọn đang mở.
+    function close() {
+        if (!current) return;
+        current.pop.hidden = true;
+        current.btn.classList.remove('open');
+        current.btn.setAttribute('aria-expanded', 'false');
+        backdrop.classList.remove('show');
+        current = null;
+    }
+    // Mở bảng chọn của một nút lọc (đóng bảng khác trước).
+    function open(btn) {
+        var pop = form.querySelector('[data-pop-for="' + btn.dataset.pop + '"]');
+        if (!pop) return;
+        if (current && current.btn === btn) { close(); return; }
+        close();
+        pop.hidden = false;
+        btn.classList.add('open');
+        btn.setAttribute('aria-expanded', 'true');
+        backdrop.classList.add('show');
+        current = { btn: btn, pop: pop };
+    }
+
+    form.querySelectorAll('[data-pop]').forEach(function (btn) {
+        btn.setAttribute('aria-expanded', 'false');
+        btn.addEventListener('click', function (e) { e.stopPropagation(); open(btn); });
+    });
+    form.querySelectorAll('.sf-pop').forEach(function (pop) {
+        pop.addEventListener('click', function (e) { e.stopPropagation(); });
+    });
+    document.addEventListener('click', close);
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+
+    // Nút Bỏ chọn: đưa các lựa chọn trong bảng về mặc định (ô "Tất cả", tắt công tắc Ẩn, xóa ô nhập) rồi gửi lại.
+    form.querySelectorAll('.sf-clear').forEach(function (b) {
+        b.addEventListener('click', function () {
+            var pop = b.closest('.sf-pop');
+            pop.querySelectorAll('input').forEach(function (i) {
+                if (i.type === 'radio') i.checked = i.value === '' || i.value === 'false';
+                else if (i.type === 'checkbox') i.checked = false;
+                else i.value = '';
+            });
+            form.requestSubmit();
+        });
+    });
+
+    // Khoảng giá có sẵn: chọn thì điền ô Từ / Đến; gõ vào ô thì chuyển sang "Tự nhập".
+    var min = form.querySelector('input[name="min"]'), max = form.querySelector('input[name="max"]');
+    form.querySelectorAll('input[name="_price"]').forEach(function (r) {
+        r.addEventListener('change', function () {
+            if (r.dataset.custom) { min.focus(); return; }
+            min.value = r.dataset.min || '';
+            max.value = r.dataset.max || '';
+        });
+    });
+    [min, max].forEach(function (i) {
+        if (i) i.addEventListener('input', function () { var c = form.querySelector('input[name="_price"][data-custom]'); if (c) c.checked = true; });
+    });
+
+    // Trước khi gửi, bỏ các ô trống và anyq=false (mặc định) để đường dẫn kết quả gọn, nút × trên nhãn bộ lọc vẫn đúng.
+    form.addEventListener('submit', function () {
+        form.querySelectorAll('input[name], select[name]').forEach(function (i) {
+            var off = (i.type === 'radio' || i.type === 'checkbox') ? !i.checked : false;
+            if (!off && (i.value === '' || (i.name === 'anyq' && i.value === 'false') || (i.name === 'sort' && i.value === 'new'))) i.disabled = true;
+        });
+    });
+
+    // Quay lại trang bằng nút Back (bộ nhớ đệm trình duyệt) thì bật lại các ô đã tắt lúc gửi.
+    window.addEventListener('pageshow', function () { form.querySelectorAll('[disabled]').forEach(function (i) { i.disabled = false; }); });
+
+    // Link "Tìm kiếm nâng cao" ở thanh tìm kiếm đầu trang (?adv=1) mở sẵn bảng Tùy chọn khác.
+    if (form.dataset.open) {
+        var b = form.querySelector('[data-pop="' + form.dataset.open + '"]');
+        if (b) open(b);
+    }
+})();

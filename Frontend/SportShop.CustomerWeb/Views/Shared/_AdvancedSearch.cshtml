@@ -1,49 +1,125 @@
-@* Tìm kiếm nâng cao ở trang cửa hàng: gửi GET đến /Shop (ShopController.Index → ProductQuery → ShopStore.Search), tự mở khi đang dùng bộ lọc nâng cao. *@
+@* Tìm kiếm ở trang cửa hàng: ô từ khóa, hàng nút lọc mở bảng chọn (shop.js), nhãn bộ lọc đang dùng; gửi GET đến /Shop (ShopController.Index → ProductQuery → ShopStore.Search). *@
 @model AdvancedSearchVm
 @{
     var q = Model.Query;
-    var keywordBox = new SearchInputVm(q.Keyword, "Tên sản phẩm hoặc loại...", null, 17);
+    var keywordBox = new SearchInputVm(q.Keyword, "Tìm tên sản phẩm hoặc loại...", null, 18);
+    var catName = Model.Categories.FirstOrDefault(c => c.Id == q.Category)?.Name;
+    bool hasPrice = q.MinPrice is > 0 || q.MaxPrice is > 0;
+    bool hasSize = !string.IsNullOrWhiteSpace(q.Size), hasColor = !string.IsNullOrWhiteSpace(q.Color);
+    bool hasMore = (q.AnyWord && q.Words.Length > 1) || q.NotWords.Length > 0;
+    bool anyFilter = catName != null || hasPrice || hasSize || hasColor || hasMore;
+    var presets = new (string Label, decimal? Min, decimal? Max)[] { ("Dưới 500.000₫", null, 500000), ("500.000 – 1.000.000₫", 500000, 1000000), ("1 – 3 triệu", 1000000, 3000000), ("Trên 3 triệu", 3000000, null) };
+    bool isPreset = presets.Any(p => p.Min == (q.MinPrice is > 0 ? q.MinPrice : null) && p.Max == (q.MaxPrice is > 0 ? q.MaxPrice : null));
+
+    // Giá gọn trên nút lọc: 2000000 -> "2tr", 500000 -> "500k".
+    string Short(decimal v) => v >= 1000000 ? (v / 1000000).ToString("0.#") + "tr" : v >= 1000 ? (v / 1000).ToString("0.#") + "k" : v.ToString("0");
+    // Đường dẫn /Shop giữ mọi tham số đang có trừ các khóa truyền vào, để nút × trên nhãn bỏ đúng một bộ lọc.
+    string Without(params string[] keys)
+    {
+        var parts = Context.Request.Query.Where(kv => !keys.Contains(kv.Key) && kv.Key != "adv" && !string.IsNullOrEmpty(kv.Value.ToString()))
+            .Select(kv => kv.Key + "=" + Uri.EscapeDataString(kv.Value.ToString()));
+        var qs = string.Join("&", parts);
+        return Url.Action("Index", "Shop") + (qs.Length > 0 ? "?" + qs : "");
+    }
+    string priceLabel = q.MinPrice is > 0 && q.MaxPrice is > 0 ? $"{Short(q.MinPrice.Value)} – {Short(q.MaxPrice.Value)}"
+        : q.MinPrice is > 0 ? "Từ " + Short(q.MinPrice.Value) : q.MaxPrice is > 0 ? "Dưới " + Short(q.MaxPrice.Value) : "Giá";
 }
-<details class="adv-search" open="@(q.IsAdvanced || q.ShowAdvanced)">
-    <summary>@Icons.Svg("search", 17) Tìm kiếm nâng cao</summary>
-    <form method="get" asp-controller="Shop" asp-action="Index" class="adv-form">
-        <label class="adv-wide"><span>Từ khóa</span><span class="adv-keyword"><partial name="_SearchInput" model="keywordBox" /></span></label>
-        <label class="adv-wide adv-not"><input type="checkbox" name="anyq" value="true" checked="@q.AnyWord" /> Chỉ cần có một trong các từ khóa (HOẶC), bỏ chọn thì phải có đủ các từ (VÀ)</label>
-        <label class="adv-wide"><span>Không chứa từ khóa</span><input name="nq" maxlength="100" value="@q.NotKeyword" placeholder="Từ cần loại trừ..." autocomplete="off" /></label>
-        <div class="adv-field">
-            <div class="adv-head"><label for="advCat">Loại sản phẩm</label><label class="adv-not"><input type="checkbox" name="ncat" value="true" checked="@q.NotCategory" /> Không</label></div>
-            <select id="advCat" name="cat">
-                <option value="">Tất cả loại</option>
-                @foreach (var c in Model.Categories) { <option value="@c.Id" selected="@(q.Category == c.Id)">@c.Name</option> }
-            </select>
+<form method="get" asp-controller="Shop" asp-action="Index" class="sf" id="shopFilter" data-open="@(q.ShowAdvanced ? "more" : "")">
+    <div class="sf-search">
+        <label class="sf-keyword"><partial name="_SearchInput" model="keywordBox" /></label>
+        <button type="submit" class="btn btn-primary sf-go">Tìm</button>
+    </div>
+
+    <div class="sf-row">
+        <div class="sf-pills">
+            <div class="sf-item">
+                <button type="button" class="sf-pill@(catName != null ? " on" : "")" data-pop="cat">@(catName == null ? "Loại sản phẩm" : (q.NotCategory ? "Không: " : "") + catName) @Icons.Svg("chevron-down", 14)</button>
+                <div class="sf-pop" data-pop-for="cat" hidden>
+                    <h4>Loại sản phẩm</h4>
+                    <label class="sf-radio"><input type="radio" name="cat" value="" checked="@(q.Category == null)" /> Tất cả loại</label>
+                    @foreach (var c in Model.Categories)
+                    {
+                        <label class="sf-radio"><input type="radio" name="cat" value="@c.Id" checked="@(q.Category == c.Id)" /> @c.Name <small>@c.Count</small></label>
+                    }
+                    <label class="sf-switch"><span>Ẩn loại đã chọn</span><input type="checkbox" name="ncat" value="true" checked="@q.NotCategory" /><i></i></label>
+                    <div class="sf-pop-foot"><button type="button" class="sf-clear">Bỏ chọn</button><button type="submit" class="btn btn-primary">Áp dụng</button></div>
+                </div>
+            </div>
+
+            <div class="sf-item">
+                <button type="button" class="sf-pill@(hasPrice ? " on" : "")" data-pop="price">@priceLabel @Icons.Svg("chevron-down", 14)</button>
+                <div class="sf-pop" data-pop-for="price" hidden>
+                    <h4>Khoảng giá</h4>
+                    @foreach (var p in presets)
+                    {
+                        <label class="sf-radio"><input type="radio" name="_price" data-min="@p.Min?.ToString("0")" data-max="@p.Max?.ToString("0")" checked="@(hasPrice && p.Min == (q.MinPrice is > 0 ? q.MinPrice : null) && p.Max == (q.MaxPrice is > 0 ? q.MaxPrice : null))" form="" /> @p.Label</label>
+                    }
+                    <label class="sf-radio"><input type="radio" name="_price" data-custom="1" checked="@(hasPrice && !isPreset)" form="" /> Tự nhập</label>
+                    <div class="sf-range">
+                        <input type="number" name="min" min="0" step="1000" value="@(q.MinPrice is > 0 ? q.MinPrice.Value.ToString("0.##") : "")" placeholder="Từ" aria-label="Giá từ" />
+                        <input type="number" name="max" min="0" step="1000" value="@(q.MaxPrice is > 0 ? q.MaxPrice.Value.ToString("0.##") : "")" placeholder="Đến" aria-label="Giá đến" />
+                    </div>
+                    <div class="sf-pop-foot"><button type="button" class="sf-clear">Bỏ chọn</button><button type="submit" class="btn btn-primary">Áp dụng</button></div>
+                </div>
+            </div>
+
+            <div class="sf-item">
+                <button type="button" class="sf-pill@(hasSize ? " on" : "")" data-pop="size">Size @if (hasSize) { <b class="sf-badge">1</b> } @Icons.Svg("chevron-down", 14)</button>
+                <div class="sf-pop" data-pop-for="size" hidden>
+                    <h4>Chọn size</h4>
+                    <div class="sf-grid">
+                        <label class="sf-box"><input type="radio" name="size" value="" checked="@(!hasSize)" /><span>Tất cả</span></label>
+                        @foreach (var s in Model.Sizes) { <label class="sf-box"><input type="radio" name="size" value="@s" checked="@(s == q.Size)" /><span>@s</span></label> }
+                    </div>
+                    <label class="sf-switch"><span>Ẩn sản phẩm có size đã chọn</span><input type="checkbox" name="nsize" value="true" checked="@q.NotSize" /><i></i></label>
+                    <div class="sf-pop-foot"><button type="button" class="sf-clear">Bỏ chọn</button><button type="submit" class="btn btn-primary">Áp dụng</button></div>
+                </div>
+            </div>
+
+            <div class="sf-item">
+                <button type="button" class="sf-pill@(hasColor ? " on" : "")" data-pop="color">Màu sắc @if (hasColor) { <b class="sf-badge">1</b> } @Icons.Svg("chevron-down", 14)</button>
+                <div class="sf-pop" data-pop-for="color" hidden>
+                    <h4>Chọn màu</h4>
+                    <div class="sf-grid sf-grid-wide">
+                        <label class="sf-box"><input type="radio" name="color" value="" checked="@(!hasColor)" /><span>Tất cả</span></label>
+                        @foreach (var c in Model.Colors) { <label class="sf-box"><input type="radio" name="color" value="@c" checked="@(c == q.Color)" /><span>@c</span></label> }
+                    </div>
+                    <label class="sf-switch"><span>Ẩn sản phẩm có màu đã chọn</span><input type="checkbox" name="ncolor" value="true" checked="@q.NotColor" /><i></i></label>
+                    <div class="sf-pop-foot"><button type="button" class="sf-clear">Bỏ chọn</button><button type="submit" class="btn btn-primary">Áp dụng</button></div>
+                </div>
+            </div>
+
+            <div class="sf-item">
+                <button type="button" class="sf-more@(hasMore ? " on" : "")" data-pop="more">@Icons.Svg("sliders-horizontal", 15) Tùy chọn khác</button>
+                <div class="sf-pop" data-pop-for="more" hidden>
+                    <h4>Từ khóa</h4>
+                    <label class="sf-radio"><input type="radio" name="anyq" value="false" checked="@(!q.AnyWord)" /> Có đủ các từ đã nhập</label>
+                    <label class="sf-radio"><input type="radio" name="anyq" value="true" checked="@q.AnyWord" /> Có ít nhất một từ</label>
+                    <h4>Không chứa từ</h4>
+                    <input class="sf-text" name="nq" maxlength="100" value="@q.NotKeyword" placeholder="Ví dụ: trẻ em" autocomplete="off" />
+                    <div class="sf-pop-foot"><button type="button" class="sf-clear">Bỏ chọn</button><button type="submit" class="btn btn-primary">Áp dụng</button></div>
+                </div>
+            </div>
         </div>
-        <label><span>Giá từ (₫)</span><input type="number" name="min" min="0" step="1000" value="@(q.MinPrice is > 0 ? q.MinPrice.Value.ToString("0.##") : "")" placeholder="0" /></label>
-        <label><span>Giá đến (₫)</span><input type="number" name="max" min="0" step="1000" value="@(q.MaxPrice is > 0 ? q.MaxPrice.Value.ToString("0.##") : "")" placeholder="Không giới hạn" /></label>
-        <div class="adv-field">
-            <div class="adv-head"><label for="advSize">Size</label><label class="adv-not"><input type="checkbox" name="nsize" value="true" checked="@q.NotSize" /> Không</label></div>
-            <select id="advSize" name="size">
-                <option value="">Mọi size</option>
-                @foreach (var s in Model.Sizes) { <option selected="@(s == q.Size)">@s</option> }
-            </select>
+
+        <select name="sort" class="sf-sort" aria-label="Sắp xếp" onchange="this.form.requestSubmit()">
+            <option value="new" selected="@(q.Sort == "new")">Mới nhất</option>
+            <option value="price_asc" selected="@(q.Sort == "price_asc")">Giá tăng dần</option>
+            <option value="price_desc" selected="@(q.Sort == "price_desc")">Giá giảm dần</option>
+            <option value="name" selected="@(q.Sort == "name")">Tên A–Z</option>
+        </select>
+    </div>
+
+    @if (anyFilter)
+    {
+        <div class="sf-active">
+            @if (catName != null) { <a href="@Without("cat", "ncat")">Loại: <b>@(q.NotCategory ? "không phải " : "")@catName</b> @Icons.Svg("x", 12)</a> }
+            @if (hasPrice) { <a href="@Without("min", "max")">Giá: <b>@(q.MinPrice is > 0 ? Fmt.Money(q.MinPrice.Value) : "0₫") – @(q.MaxPrice is > 0 ? Fmt.Money(q.MaxPrice.Value) : "không giới hạn")</b> @Icons.Svg("x", 12)</a> }
+            @if (hasSize) { <a href="@Without("size", "nsize")">Size: <b>@(q.NotSize ? "không có " : "")@q.Size</b> @Icons.Svg("x", 12)</a> }
+            @if (hasColor) { <a href="@Without("color", "ncolor")">Màu: <b>@(q.NotColor ? "không có " : "")@q.Color</b> @Icons.Svg("x", 12)</a> }
+            @if (q.AnyWord && q.Words.Length > 1) { <a href="@Without("anyq")">Có ít nhất một từ: <b>@string.Join(", ", q.Words)</b> @Icons.Svg("x", 12)</a> }
+            @if (q.NotWords.Length > 0) { <a href="@Without("nq")">Không chứa: <b>@string.Join(" ", q.NotWords)</b> @Icons.Svg("x", 12)</a> }
+            <a class="sf-reset" href="@Url.Action("Index", "Shop", new { q = q.Keyword })">Xóa bộ lọc</a>
         </div>
-        <div class="adv-field">
-            <div class="adv-head"><label for="advColor">Màu sắc</label><label class="adv-not"><input type="checkbox" name="ncolor" value="true" checked="@q.NotColor" /> Không</label></div>
-            <select id="advColor" name="color">
-                <option value="">Mọi màu</option>
-                @foreach (var c in Model.Colors) { <option selected="@(c == q.Color)">@c</option> }
-            </select>
-        </div>
-        <label><span>Sắp xếp</span>
-            <select name="sort">
-                <option value="new" selected="@(q.Sort == "new")">Mới nhất</option>
-                <option value="price_asc" selected="@(q.Sort == "price_asc")">Giá tăng dần</option>
-                <option value="price_desc" selected="@(q.Sort == "price_desc")">Giá giảm dần</option>
-                <option value="name" selected="@(q.Sort == "name")">Tên A–Z</option>
-            </select>
-        </label>
-        <div class="adv-actions">
-            <button type="submit" class="btn btn-primary">Tìm kiếm</button>
-            <a class="btn btn-secondary" asp-controller="Shop" asp-action="Index">Xóa bộ lọc</a>
-        </div>
-    </form>
-</details>
+    }
+</form>

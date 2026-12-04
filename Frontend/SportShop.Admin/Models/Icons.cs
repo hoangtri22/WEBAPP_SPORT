@@ -30,6 +30,7 @@ public static class Icons
         ["plus"] = "<path d=\"M5 12h14\"/><path d=\"M12 5v14\"/>",
         ["minus"] = "<path d=\"M5 12h14\"/>",
         ["x"] = "<path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/>",
+        ["bookmark"] = "<path d=\"M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z\"/>",
         ["bell"] = "<path d=\"M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9\"/><path d=\"M10.3 21a1.94 1.94 0 0 0 3.4 0\"/>",
         ["log-out"] = "<path d=\"M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4\"/><polyline points=\"16 17 21 12 16 7\"/><line x1=\"21\" x2=\"9\" y1=\"12\" y2=\"12\"/>",
         ["chevron-down"] = "<path d=\"m6 9 6 6 6-6\"/>",

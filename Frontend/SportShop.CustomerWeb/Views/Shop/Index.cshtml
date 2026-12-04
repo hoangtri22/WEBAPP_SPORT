@@ -1,43 +1,18 @@
 @model List<ShopProduct>
 @{
     ViewData["Title"] = "Sản phẩm";
-    var cats = (List<ShopCategory>)ViewBag.Categories;
-    int? cat = ViewBag.Cat; string q = ViewBag.Q ?? ""; string sort = ViewBag.Sort ?? "new";
+    string q = ViewBag.Q ?? "";
     var adv = (AdvancedSearchVm)ViewBag.Advanced;
-    var qBox = new SearchInputVm(q, "Tìm sản phẩm...", null, 17);
-    bool searching = !string.IsNullOrWhiteSpace(q) || adv.Query.IsAdvanced;
 }
 <section class="shop-page">
     <div class="shop-page-head">
         <span class="eyebrow">CỬA HÀNG</span>
         <h1>@(!string.IsNullOrWhiteSpace(q) ? "Kết quả cho \"" + q + "\"" : adv.Query.IsAdvanced ? "Kết quả tìm kiếm nâng cao" : "Tất cả sản phẩm")</h1>
-        <p>@Model.Count sản phẩm@(adv.Query.IsAdvanced ? " · " + adv.Query.AdvancedSummary() : "")</p>
     </div>
 
     <partial name="_AdvancedSearch" model="adv" />
 
-    @if (!searching)
-    {
-    <form class="shop-filter" method="get" asp-action="Index">
-        <div class="chip-row">
-            <a class="chip-link @(cat == null ? "active" : "")" asp-action="Index" asp-route-q="@q" asp-route-sort="@sort">Tất cả</a>
-            @foreach (var c in cats)
-            {
-                <a class="chip-link @(cat == c.Id ? "active" : "")" asp-action="Index" asp-route-cat="@c.Id" asp-route-q="@q" asp-route-sort="@sort">@c.Name <small>@c.Count</small></a>
-            }
-        </div>
-        <div class="filter-right">
-            <input type="hidden" name="cat" value="@cat" />
-            <label class="filter-search"><partial name="_SearchInput" model="qBox" /></label>
-            <select name="sort" onchange="this.form.submit()">
-                <option value="new" selected="@(sort == "new")">Mới nhất</option>
-                <option value="price_asc" selected="@(sort == "price_asc")">Giá tăng dần</option>
-                <option value="price_desc" selected="@(sort == "price_desc")">Giá giảm dần</option>
-                <option value="name" selected="@(sort == "name")">Tên A–Z</option>
-            </select>
-        </div>
-    </form>
-    }
+    <p class="sf-count"><b>@Model.Count</b> sản phẩm</p>
 
     @if (Model.Count == 0)
     {

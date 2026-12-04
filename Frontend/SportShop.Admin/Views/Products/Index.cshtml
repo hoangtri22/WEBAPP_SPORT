@@ -57,7 +57,7 @@
             <input type="search" id="prodSearch" placeholder="Tìm tên, mã hoặc loại sản phẩm..." autocomplete="off" />
             <kbd>Ctrl K</kbd>
         </label>
-        <button type="button" class="btn-outline js-adv" id="prodAdvBtn" aria-expanded="false">@Icons.Svg("sliders", 18) Tìm kiếm nâng cao <span class="adv-count">0</span></button>
+        <button type="button" class="btn-outline js-adv" id="prodAdvBtn" aria-expanded="false">@Icons.Svg("bookmark", 16) Bộ lọc đã lưu</button>
         <span class="grow"></span>
         <div class="seg">
             <button type="button" class="active" id="viewGrid" title="Dạng lưới">@Icons.Svg("layout-grid", 20)</button>
@@ -145,7 +145,7 @@
                     el.style.display = ok ? '' : 'none';
                     if (ok && el.classList.contains('prod')) shown++;
                 });
-                empty.hidden = shown > 0; adv.setResult(shown);
+                empty.hidden = shown > 0; adv.setResult(shown, document.querySelectorAll('#prodGrid .prod').length);
             }
             // Bộ lọc nâng cao theo mẫu thiết kế: lọc cả thẻ lưới lẫn dòng danh sách.
             var adv = SearchKit.filterPanel(document.getElementById('prodAdvBtn'), document.getElementById('prodAdv'),

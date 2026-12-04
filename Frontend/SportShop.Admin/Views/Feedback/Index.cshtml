@@ -47,7 +47,7 @@
 
 <section class="card adv-host" id="fbCard" data-filter="@System.Text.Json.JsonSerializer.Serialize(fbFilter, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase })">
     <div class="toolbar">
-        <button type="button" class="btn-outline js-adv" id="fbAdvBtn" aria-expanded="false">@Icons.Svg("sliders", 18) Tìm kiếm nâng cao <span class="adv-count">0</span></button>
+        <button type="button" class="btn-outline js-adv" id="fbAdvBtn" aria-expanded="false">@Icons.Svg("bookmark", 16) Bộ lọc đã lưu</button>
     </div>
     <div class="adv-panel" id="fbAdv" hidden></div>
 </section>
@@ -157,7 +157,7 @@
                     if (ok && !first) first = m;
                 });
                 document.getElementById('fbEmpty').hidden = !!first;
-                adv.setResult(shown);
+                adv.setResult(shown, items.filter(function (m) { return m.dataset.group === tab; }).length);
                 details.forEach(function (d) { d.hidden = true; });
                 if (first) select(first.dataset.id);
             }

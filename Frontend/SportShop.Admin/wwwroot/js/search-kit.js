@@ -1,4 +1,4 @@
-// Tìm kiếm dùng chung của trang quản trị: không phân biệt hoa thường và dấu, nhiều từ khóa; bảng "Tìm kiếm nâng cao" tự dựng theo cột. admin.js và các trang Sản phẩm, Phản hồi cùng gọi SearchKit.matches().
+// Tìm kiếm dùng chung của trang quản trị, không phân biệt hoa thường và dấu; filterPanel() dựng hàng nút lọc; admin.js, trang Sản phẩm, Phản hồi gọi SearchKit.
 var SearchKit = (function () {
     // Chữ thường, bỏ dấu tiếng Việt, gộp khoảng trắng: "Giày  Chạy" -> "giay chay".
     function fold(s) {
@@ -45,41 +45,6 @@ var SearchKit = (function () {
         return { type: 'text' };
     }
 
-    // Toán tử quan hệ dùng ngầm theo kiểu cột (không có ô chọn trên giao diện): số / tiền / ngày dùng ≥ (nhập 1.000.000 thì ra mọi dòng từ 1.000.000 trở lên), danh sách chọn dùng = (bằng), chữ dùng "chứa".
-    var DEFAULT_OP = { number: 'gte', money: 'gte', date: 'gte', choice: 'eq', text: 'contains' };
-
-    // So sánh hai giá trị đã quy về số (số, tiền, mốc thời gian) theo toán tử quan hệ: =, ≠, >, ≥, <, ≤.
-    function compare(op, a, b) {
-        switch (op) {
-            case 'eq': return a === b;
-            case 'neq': return a !== b;
-            case 'gt': return a > b;
-            case 'gte': return a >= b;
-            case 'lt': return a < b;
-            default: return a <= b;
-        }
-    }
-
-    // Một điều kiện (kiểu cột, toán tử, giá trị) đúng với ô chữ `text` hay không.
-    function test(type, op, value, text) {
-        if (type === 'choice') return op === 'neq' ? text !== value : text === value;
-        if (type === 'date' || type === 'money' || type === 'number') {
-            var left = type === 'date' ? parseDate(text) : parseNumber(text);
-            var right = type === 'date' ? inputDate(value) : parseFloat(value);
-            if (left === null || right === null || isNaN(right)) return op === 'neq';
-            return compare(op, left, right);
-        }
-        var f = fold(text), v = fold(value);
-        switch (op) {
-            case 'notcontains': return !matches(text, value);
-            case 'eq': return f === v;
-            case 'neq': return f !== v;
-            case 'starts': return f.indexOf(v) === 0;
-            default: return matches(text, value);
-        }
-    }
-
-
     // Dữ liệu riêng của một dòng / thẻ (thuộc tính data-f, dạng JSON), đọc một lần rồi nhớ lại.
     function dataOf(el) {
         if (el._f === undefined) {
@@ -120,17 +85,26 @@ var SearchKit = (function () {
         return fold(raw) === fold(value);
     }
 
-    // Dựng khung "Lọc nhanh" và bảng bộ lọc theo cấu hình spec; trả { matches(el), count(), setResult(n) }: phần tử thỏa khi mọi ô lọc và nút Lọc nhanh đang bật đều đúng (Và).
+    // Dựng hàng nút lọc theo spec: mỗi ô mở bảng chọn có công tắc Ẩn (Không), "Tùy chọn khác" chọn Và / Hoặc, btn mở bộ lọc đã lưu.
     function filterPanel(btn, panel, items, spec, onChange) {
         var fields = spec.fields || [], quick = spec.quick || [];
-        var storeKey = 'advfilter:' + spec.id;
+        var listKey = 'advfilters:' + spec.id, lastKey = 'advfilter:' + spec.id;
+        var noun = spec.noun || 'kết quả';
         var byKey = {};
         fields.forEach(function (f) { byKey[f.key] = f; });
-        panel.innerHTML = '';
-        panel.classList.add('adv-modern');
+        var state = { f: {}, q: [], any: false };
+        var shown = 0, total = null, floatEl = null, floatOwner = null;
 
-        var chips = [], controls = [];
-        var result;
+        panel.innerHTML = '';
+        panel.hidden = false;
+        panel.classList.add('fl');
+        var row = document.createElement('div');
+        row.className = 'fl-row';
+        var bar = document.createElement('div');
+        bar.className = 'fl-bar';
+        panel.appendChild(row); panel.appendChild(bar);
+        btn.classList.add('fl-saved-btn');
+        btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg> Bộ lọc đã lưu';
 
         // Thoát ký tự HTML.
         function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); }
@@ -151,280 +125,303 @@ var SearchKit = (function () {
             var kind = f ? f.kind : (rule.op === 'contains' ? 'text' : (rule.op === 'eq' && isNaN(parseFloat(rule.value)) ? 'select' : 'number'));
             return ruleTest(kind, rule.op, raw, rule.value);
         }
-
-        if (quick.length) {
-            var row = document.createElement('div');
-            row.className = 'adv-quick';
-            row.innerHTML = '<span>Lọc nhanh:</span>';
-            quick.forEach(function (q) {
-                var b = document.createElement('button');
-                b.type = 'button'; b.className = 'adv-chip'; b.textContent = q.label;
-                b.addEventListener('click', function () { b.classList.toggle('on'); changed(); });
-                row.appendChild(b);
-                chips.push({ el: b, rule: q });
-            });
-            panel.appendChild(row);
+        // Ngày yyyy-MM-dd cách hôm nay `days` ngày.
+        function isoDay(days) {
+            var d = new Date(); d.setDate(d.getDate() - days);
+            return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
         }
-
-        var box = document.createElement('div');
-        box.className = 'adv-box';
-        var grid = document.createElement('div');
-        grid.className = 'adv-grid';
-        fields.forEach(function (f) {
-            var wrap = document.createElement('div');
-            wrap.className = 'adv-f';
-            if (f.kind === 'date' && fields.length > 4) wrap.classList.add('wide');
-            var label = document.createElement('label');
-            label.textContent = f.label;
-            wrap.appendChild(label);
-            var c = { field: f };
-            if (f.kind === 'select') {
-                var sel = document.createElement('select');
-                sel.innerHTML = '<option value="">Tất cả</option>' + optionsOf(f).map(function (o) { return '<option value="' + esc(o) + '">' + esc(o) + '</option>'; }).join('');
-                sel.addEventListener('change', changed);
-                wrap.appendChild(sel);
-                c.inputs = [sel];
-            } else if (f.kind === 'text') {
-                var txt = document.createElement('input');
-                txt.type = 'text'; txt.autocomplete = 'off';
-                txt.addEventListener('input', changed);
-                wrap.appendChild(txt);
-                c.inputs = [txt];
-            } else {
-                var pair = document.createElement('div');
-                pair.className = 'adv-range';
-                var a = document.createElement('input'), z = document.createElement('input'), dash = document.createElement('span');
-                a.type = z.type = f.kind === 'date' ? 'date' : 'number';
-                if (f.kind !== 'date') { a.min = z.min = '0'; a.placeholder = 'Từ'; z.placeholder = 'Đến'; }
-                a.setAttribute('aria-label', f.label + ' từ'); z.setAttribute('aria-label', f.label + ' đến');
-                dash.textContent = '–';
-                a.addEventListener('input', changed); z.addEventListener('input', changed);
-                pair.appendChild(a); pair.appendChild(dash); pair.appendChild(z);
-                wrap.appendChild(pair);
-                c.inputs = [a, z];
+        var DATE_PRESETS = [{ id: 'today', label: 'Hôm nay', days: 0 }, { id: '7', label: '7 ngày qua', days: 6 }, { id: '30', label: '30 ngày qua', days: 29 }];
+        // Khoảng [từ, đến] của ô ngày: mốc có sẵn (Hôm nay, 7 ngày qua...) tính lại theo ngày hiện tại mỗi lần lọc.
+        function rangeOf(f, s) {
+            if (f.kind === 'date' && s.preset) {
+                var p = DATE_PRESETS.filter(function (x) { return x.id === s.preset; })[0];
+                if (p) return [isoDay(p.days), isoDay(0)];
             }
-            controls.push(c);
-            grid.appendChild(wrap);
-        });
-        box.appendChild(grid);
-
-        var bar = document.createElement('div');
-        bar.className = 'adv-bar';
-        result = document.createElement('span');
-        result.className = 'adv-result';
-        var actions = document.createElement('div');
-        actions.className = 'adv-actions';
-        actions.innerHTML = '<button type="button" class="btn-outline js-adv-clear">Xóa bộ lọc</button>' +
-            '<button type="button" class="btn-outline js-adv-save"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg> Lưu bộ lọc</button>';
-        bar.appendChild(result); bar.appendChild(actions);
-        box.appendChild(bar);
-        panel.appendChild(box);
-
-        // Ô lọc đang có giá trị chưa.
-        function isActive(c) {
-            return c.inputs.some(function (i) { return i.value !== ''; });
+            return [s.from || '', s.to || ''];
+        }
+        // Ô lọc đang có điều kiện chưa.
+        function isActive(f) {
+            var s = state.f[f.key];
+            if (!s) return false;
+            if (f.kind === 'select') return !!(s.vals && s.vals.length);
+            if (f.kind === 'text') return !!s.text;
+            var r = rangeOf(f, s);
+            return r[0] !== '' || r[1] !== '';
         }
         // Số điều kiện đang bật (ô lọc có giá trị + nút Lọc nhanh đang bật).
         function count() {
-            return controls.filter(isActive).length + chips.filter(function (x) { return x.el.classList.contains('on'); }).length;
+            return fields.filter(isActive).length + state.q.length;
         }
-        // Cập nhật số đếm trên nút và lọc lại danh sách khi điều kiện đổi.
-        function changed() {
-            var n = count(), badge = btn.querySelector('.adv-count');
-            if (badge) { badge.textContent = n; badge.hidden = false; }
-            onChange();
+        // Một ô lọc đúng với phần tử không: chọn nhiều giá trị thì khớp một trong số đó; bật Ẩn (s.not) thì đảo kết quả.
+        function fieldTest(el, f) {
+            var s = state.f[f.key], raw = rawValue(el, f), ok;
+            if (f.kind === 'select') ok = s.vals.some(function (v) { return ruleTest('select', 'eq', raw, v); });
+            else if (f.kind === 'text') ok = ruleTest('text', 'contains', raw, s.text);
+            else {
+                var r = rangeOf(f, s);
+                ok = (r[0] === '' || ruleTest(f.kind, 'gte', raw, r[0])) && (r[1] === '' || ruleTest(f.kind, 'lte', raw, r[1]));
+            }
+            return s.not ? !ok : ok;
         }
-        // Phần tử thỏa mọi điều kiện đang bật: toán tử logic Và (&&) giữa các điều kiện, toán tử quan hệ >=, <=, = trong từng ô.
+        // Phần tử thỏa bộ lọc: "Khớp tất cả" dùng Và (&&) giữa các điều kiện, "Khớp ít nhất một" dùng Hoặc (||).
         function rowMatches(el) {
-            for (var i = 0; i < chips.length; i++) {
-                if (chips[i].el.classList.contains('on') && !quickTest(el, chips[i].rule)) return false;
-            }
-            for (var j = 0; j < controls.length; j++) {
-                var c = controls[j], f = c.field;
-                if (!isActive(c)) continue;
-                var raw = rawValue(el, f);
-                if (f.kind === 'number' || f.kind === 'date') {
-                    if (c.inputs[0].value !== '' && !ruleTest(f.kind, 'gte', raw, c.inputs[0].value)) return false;
-                    if (c.inputs[1].value !== '' && !ruleTest(f.kind, 'lte', raw, c.inputs[1].value)) return false;
-                } else if (!ruleTest(f.kind, 'eq', raw, c.inputs[0].value)) return false;
-            }
-            return true;
-        }
-        // Đặt lại toàn bộ ô lọc và nút Lọc nhanh.
-        function reset() {
-            controls.forEach(function (c) { c.inputs.forEach(function (i) { i.value = ''; }); });
-            chips.forEach(function (x) { x.el.classList.remove('on'); });
-        }
-        // Ghi bộ lọc hiện tại vào trình duyệt để lần mở sau dùng lại.
-        function save() {
-            var state = { f: {}, q: [] };
-            controls.forEach(function (c) { if (isActive(c)) state.f[c.field.key] = c.inputs.map(function (i) { return i.value; }); });
-            chips.forEach(function (x) { if (x.el.classList.contains('on')) state.q.push(x.rule.label); });
-            try { localStorage.setItem(storeKey, JSON.stringify(state)); } catch (e) { }
-            if (typeof showToast === 'function') showToast('Đã lưu bộ lọc');
-        }
-        // Nạp lại bộ lọc đã lưu (nếu có).
-        function restore() {
-            var state = null;
-            try { state = JSON.parse(localStorage.getItem(storeKey) || 'null'); } catch (e) { }
-            if (!state) return;
-            controls.forEach(function (c) {
-                var v = state.f && state.f[c.field.key];
-                if (v) c.inputs.forEach(function (i, k) { i.value = v[k] || ''; });
-            });
-            chips.forEach(function (x) { if ((state.q || []).indexOf(x.rule.label) >= 0) x.el.classList.add('on'); });
+            var tests = [];
+            fields.forEach(function (f) { if (isActive(f)) tests.push(function () { return fieldTest(el, f); }); });
+            quick.forEach(function (q) { if (state.q.indexOf(q.label) >= 0) tests.push(function () { return quickTest(el, q); }); });
+            if (tests.length === 0) return true;
+            return state.any ? tests.some(function (t) { return t(); }) : tests.every(function (t) { return t(); });
         }
 
-        actions.querySelector('.js-adv-clear').addEventListener('click', function () {
-            reset();
-            try { localStorage.removeItem(storeKey); } catch (e) { }
-            changed();
-        });
-        actions.querySelector('.js-adv-save').addEventListener('click', save);
-        btn.addEventListener('click', function (e) {
-            e.stopPropagation();
-            panel.hidden = !panel.hidden;
-            btn.setAttribute('aria-expanded', String(!panel.hidden));
-            btn.classList.toggle('open', !panel.hidden);
-        });
-        restore();
-        var badge0 = btn.querySelector('.adv-count');
-        if (badge0) { badge0.textContent = count(); badge0.hidden = false; }
+        // Số gọn kiểu Việt Nam: 500000 -> "500.000".
+        function num(v) { var n = parseFloat(v); return isNaN(n) ? v : n.toLocaleString('vi-VN'); }
+        // Đổi ngày yyyy-MM-dd sang dạng hiển thị dd/MM/yyyy.
+        function day(v) { var p = String(v).split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : v; }
+        // Chữ tóm tắt điều kiện của ô lọc hiện trên nút, ví dụ "trừ Đã thanh toán", "từ 500.000".
+        function summary(f) {
+            var s = state.f[f.key], t;
+            if (f.kind === 'select') t = s.vals.length <= 2 ? s.vals.join(', ') : s.vals[0] + ' +' + (s.vals.length - 1);
+            else if (f.kind === 'text') t = '“' + s.text + '”';
+            else if (f.kind === 'date' && s.preset) t = DATE_PRESETS.filter(function (x) { return x.id === s.preset; })[0].label.toLowerCase();
+            else {
+                var fmt = f.kind === 'date' ? day : num;
+                t = s.from && s.to ? fmt(s.from) + ' – ' + fmt(s.to) : s.from ? 'từ ' + fmt(s.from) : 'đến ' + fmt(s.to);
+            }
+            return (s.not ? (f.kind === 'select' ? 'trừ ' : f.kind === 'text' ? 'không có ' : 'ngoài ') : '') + t;
+        }
+
+        // Vẽ lại hàng nút lọc và dòng kết quả theo trạng thái hiện tại.
+        function draw() {
+            row.innerHTML = '';
+            quick.forEach(function (q) {
+                var b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'fl-quick' + (state.q.indexOf(q.label) >= 0 ? ' on' : '');
+                b.textContent = q.label;
+                b.addEventListener('click', function () {
+                    var i = state.q.indexOf(q.label);
+                    if (i >= 0) state.q.splice(i, 1); else state.q.push(q.label);
+                    changed();
+                });
+                row.appendChild(b);
+            });
+            if (quick.length && fields.length) { var sep = document.createElement('span'); sep.className = 'fl-sep'; row.appendChild(sep); }
+            fields.forEach(function (f) {
+                var b = document.createElement('button');
+                b.type = 'button';
+                if (isActive(f)) {
+                    b.className = 'fl-pill on';
+                    b.innerHTML = '<span>' + esc(f.label) + '</span><b>' + esc(summary(f)) + '</b><i class="fl-x" role="button" aria-label="Bỏ lọc ' + esc(f.label) + '">×</i>';
+                } else {
+                    b.className = 'fl-pill';
+                    b.innerHTML = '<span class="fl-plus">+</span> ' + esc(f.label);
+                }
+                b.addEventListener('click', function (e) {
+                    e.stopPropagation();
+                    if (e.target.classList.contains('fl-x')) { delete state.f[f.key]; closeFloat(); changed(); return; }
+                    openFloat(b, function (box) { editor(box, f); });
+                });
+                row.appendChild(b);
+            });
+            var more = document.createElement('button');
+            more.type = 'button';
+            more.className = 'fl-more' + (state.any ? ' on' : '');
+            more.innerHTML = '<span aria-hidden="true">⋯</span> ' + (state.any ? 'Khớp ít nhất một bộ lọc' : 'Tùy chọn khác');
+            more.addEventListener('click', function (e) { e.stopPropagation(); openFloat(more, moreBox); });
+            row.appendChild(more);
+
+            var n = count();
+            bar.innerHTML = '<span class="fl-result">Tìm thấy <b>' + shown + '</b>' + (total != null ? ' / ' + total : '') + ' ' + esc(noun) + '</span>' +
+                (n ? '<button type="button" class="fl-link js-fl-clear">Xóa bộ lọc</button>' : '') +
+                '<span class="grow"></span>' +
+                (n ? '<button type="button" class="fl-link js-fl-save">Lưu bộ lọc này</button>' : '');
+            var clr = bar.querySelector('.js-fl-clear');
+            if (clr) clr.addEventListener('click', function () {
+                state = { f: {}, q: [], any: false };
+                try { localStorage.removeItem(lastKey); } catch (e) { }
+                changed();
+            });
+            var sv = bar.querySelector('.js-fl-save');
+            if (sv) sv.addEventListener('click', function (e) { e.stopPropagation(); openFloat(sv, saveBox); });
+        }
+        // Báo trang lọc lại khi điều kiện đổi (trang gọi setResult để cập nhật dòng kết quả).
+        function changed() {
+            try { if (count()) localStorage.setItem(lastKey, JSON.stringify(state)); } catch (e) { }
+            draw();
+            onChange();
+        }
+
+        // Mở bảng chọn nổi ngay dưới nút `anchor` (trên điện thoại admin.css đổi thành bảng trượt từ dưới lên); bấm lại nút đó thì đóng.
+        function openFloat(anchor, build) {
+            if (floatEl && floatOwner === anchor) { closeFloat(); return; }
+            closeFloat();
+            floatEl = document.createElement('div');
+            floatEl.className = 'fl-pop';
+            floatEl.addEventListener('click', function (e) { e.stopPropagation(); });
+            build(floatEl);
+            document.body.appendChild(floatEl);
+            var r = anchor.getBoundingClientRect(), w = floatEl.offsetWidth;
+            var left = Math.min(r.left, document.documentElement.clientWidth - w - 12);
+            floatEl.style.left = Math.max(12, left) + window.scrollX + 'px';
+            floatEl.style.top = r.bottom + 8 + window.scrollY + 'px';
+            floatOwner = anchor;
+            document.body.classList.add('fl-open');
+            var first = floatEl.querySelector('input:not([type=radio]):not([type=checkbox])');
+            if (first && window.matchMedia('(min-width: 721px)').matches) first.focus();
+        }
+        // Đóng bảng chọn nổi đang mở.
+        function closeFloat() {
+            if (floatEl) floatEl.remove();
+            floatEl = null; floatOwner = null;
+            document.body.classList.remove('fl-open');
+        }
+        document.addEventListener('click', closeFloat);
+        document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeFloat(); });
+
+        // Công tắc "Ẩn ..." trong bảng chọn: bật thì loại các dòng khớp điều kiện (Không).
+        function toggle(text, on) {
+            return '<label class="fl-switch"><span>' + esc(text) + '</span><input type="checkbox" class="js-not"' + (on ? ' checked' : '') + ' /><i></i></label>';
+        }
+        // Chân bảng chọn: Bỏ lọc / Áp dụng.
+        function foot(clearText) {
+            return '<div class="fl-foot"><button type="button" class="fl-link js-off">' + clearText + '</button><button type="button" class="btn-primary js-ok">Áp dụng</button></div>';
+        }
+        // Nội dung bảng chọn của một ô lọc theo kind: select (tích nhiều giá trị), number / date (từ - đến, ngày có mốc sẵn), text (chứa từ).
+        function editor(box, f) {
+            var s = state.f[f.key] || {};
+            var h = '<h4>' + esc(f.label) + '</h4>';
+            if (f.kind === 'select') {
+                h += '<div class="fl-checks">' + optionsOf(f).map(function (o) {
+                    return '<label class="fl-check"><input type="checkbox" value="' + esc(o) + '"' + ((s.vals || []).indexOf(o) >= 0 ? ' checked' : '') + ' /> ' + esc(o) + '</label>';
+                }).join('') + '</div>' + toggle('Ẩn ' + noun + ' khớp lựa chọn', s.not);
+            } else if (f.kind === 'text') {
+                h += '<input type="text" class="fl-input js-text" autocomplete="off" placeholder="Nhập từ cần tìm" value="' + esc(s.text || '') + '" />' + toggle('Ẩn ' + noun + ' chứa từ này', s.not);
+            } else {
+                if (f.kind === 'date') {
+                    h += DATE_PRESETS.map(function (p) {
+                        return '<label class="fl-check"><input type="radio" name="flp" value="' + p.id + '"' + (s.preset === p.id ? ' checked' : '') + ' /> ' + p.label + '</label>';
+                    }).join('') + '<label class="fl-check"><input type="radio" name="flp" value=""' + (!s.preset ? ' checked' : '') + ' /> Tự chọn</label>';
+                }
+                var t = f.kind === 'date' ? 'date' : 'number';
+                h += '<div class="fl-range"><input type="' + t + '" class="fl-input js-from"' + (t === 'number' ? ' min="0"' : '') + ' placeholder="Từ" aria-label="' + esc(f.label) + ' từ" value="' + esc(s.preset ? '' : s.from || '') + '" />' +
+                    '<input type="' + t + '" class="fl-input js-to"' + (t === 'number' ? ' min="0"' : '') + ' placeholder="Đến" aria-label="' + esc(f.label) + ' đến" value="' + esc(s.preset ? '' : s.to || '') + '" /></div>' +
+                    toggle('Ẩn ' + noun + ' trong khoảng này', s.not);
+            }
+            box.innerHTML = h + foot('Bỏ lọc');
+            box.querySelectorAll('.js-from, .js-to').forEach(function (i) {
+                i.addEventListener('input', function () { var c = box.querySelector('input[name=flp][value=""]'); if (c) c.checked = true; });
+            });
+            // Đọc lựa chọn trong bảng vào state rồi lọc lại.
+            function apply() {
+                var ns = { not: box.querySelector('.js-not').checked };
+                if (f.kind === 'select') ns.vals = Array.prototype.map.call(box.querySelectorAll('.fl-checks input:checked'), function (i) { return i.value; });
+                else if (f.kind === 'text') ns.text = box.querySelector('.js-text').value.trim();
+                else {
+                    var p = box.querySelector('input[name=flp]:checked');
+                    if (p && p.value) ns.preset = p.value;
+                    else { ns.from = box.querySelector('.js-from').value; ns.to = box.querySelector('.js-to').value; }
+                }
+                state.f[f.key] = ns;
+                if (!isActive(f)) delete state.f[f.key];
+                closeFloat(); changed();
+            }
+            box.querySelector('.js-ok').addEventListener('click', apply);
+            box.querySelector('.js-off').addEventListener('click', function () { delete state.f[f.key]; closeFloat(); changed(); });
+            box.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); apply(); } });
+        }
+        // Bảng "Tùy chọn khác": khớp tất cả bộ lọc (Và) hay ít nhất một bộ lọc (Hoặc).
+        function moreBox(box) {
+            box.innerHTML = '<h4>Hiện ' + esc(noun) + '</h4>' +
+                '<label class="fl-check"><input type="radio" name="flany" value="0"' + (state.any ? '' : ' checked') + ' /> Khớp tất cả bộ lọc</label>' +
+                '<label class="fl-check"><input type="radio" name="flany" value="1"' + (state.any ? ' checked' : '') + ' /> Khớp ít nhất một bộ lọc</label>' +
+                '<div class="fl-foot"><button type="button" class="btn-primary js-ok">Áp dụng</button></div>';
+            box.querySelector('.js-ok').addEventListener('click', function () {
+                state.any = box.querySelector('input[name=flany]:checked').value === '1';
+                closeFloat(); changed();
+            });
+        }
+
+        // Danh sách bộ lọc đã lưu trong trình duyệt (localStorage, tối đa 10); bản cũ một bộ lọc (advfilter:) được giữ làm bộ lọc đang dùng.
+        function savedList() {
+            try { return JSON.parse(localStorage.getItem(listKey) || '[]') || []; } catch (e) { return []; }
+        }
+        // Ghi danh sách bộ lọc đã lưu.
+        function writeList(list) {
+            try { localStorage.setItem(listKey, JSON.stringify(list.slice(0, 10))); } catch (e) { }
+        }
+        // Số điều kiện của một bộ lọc đã lưu.
+        function sizeOf(st) { return Object.keys(st.f || {}).length + (st.q || []).length; }
+        // Bảng đặt tên rồi lưu bộ lọc hiện tại.
+        function saveBox(box) {
+            var name = fields.filter(isActive).map(function (f) { return f.label + ': ' + summary(f); }).concat(state.q).join(' · ');
+            box.innerHTML = '<h4>Lưu bộ lọc</h4><input type="text" class="fl-input js-name" maxlength="60" value="' + esc(name.slice(0, 60)) + '" />' +
+                '<div class="fl-foot"><button type="button" class="btn-primary js-ok">Lưu</button></div>';
+            // Thêm bộ lọc hiện tại vào đầu danh sách (trùng tên thì thay).
+            function ok() {
+                var n = box.querySelector('.js-name').value.trim() || 'Bộ lọc';
+                var list = savedList().filter(function (x) { return x.name !== n; });
+                list.unshift({ name: n, state: JSON.parse(JSON.stringify(state)) });
+                writeList(list);
+                closeFloat();
+                if (typeof showToast === 'function') showToast('Đã lưu bộ lọc "' + n + '"');
+            }
+            box.querySelector('.js-ok').addEventListener('click', ok);
+            box.querySelector('.js-name').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); ok(); } });
+        }
+        // Menu "Bộ lọc đã lưu": bấm tên để dùng lại, × để xóa.
+        function savedBox(box) {
+            var list = savedList();
+            box.classList.add('fl-menu');
+            box.innerHTML = list.length ? list.map(function (x, i) {
+                return '<div class="fl-saved"><button type="button" class="js-use" data-i="' + i + '">' + esc(x.name) + '<small>' + sizeOf(x.state) + ' lọc</small></button><button type="button" class="fl-del js-del" data-i="' + i + '" aria-label="Xóa bộ lọc ' + esc(x.name) + '">×</button></div>';
+            }).join('') : '<p class="fl-empty">Chưa có bộ lọc nào. Chọn bộ lọc rồi bấm "Lưu bộ lọc này".</p>';
+            box.querySelectorAll('.js-use').forEach(function (b) {
+                b.addEventListener('click', function () { load(list[+b.dataset.i].state); closeFloat(); changed(); });
+            });
+            box.querySelectorAll('.js-del').forEach(function (b) {
+                b.addEventListener('click', function () { list.splice(+b.dataset.i, 1); writeList(list); savedBox(box); });
+            });
+        }
+        // Nạp một trạng thái đã lưu, chỉ giữ ô lọc và nút Lọc nhanh còn có trong cấu hình hiện tại.
+        function load(st) {
+            state = { f: {}, q: [], any: !!(st && st.any) };
+            if (!st) return;
+            Object.keys(st.f || {}).forEach(function (k) {
+                var f = byKey[k], v = st.f[k];
+                if (!f) return;
+                if (Array.isArray(v)) v = f.kind === 'select' ? { vals: v[0] ? [v[0]] : [] } : f.kind === 'text' ? { text: v[0] } : { from: v[0], to: v[1] };
+                state.f[k] = v;
+                if (!isActive(f)) delete state.f[k];
+            });
+            (st.q || []).forEach(function (l) { if (quick.some(function (q) { return q.label === l; })) state.q.push(l); });
+        }
+
+        btn.addEventListener('click', function (e) { e.stopPropagation(); openFloat(btn, savedBox); });
+        try { load(JSON.parse(localStorage.getItem(lastKey) || 'null')); } catch (e) { }
+        draw();
 
         return {
             matches: rowMatches,
             count: count,
-            setResult: function (n) { result.innerHTML = 'Tìm thấy <b>' + n + '</b> ' + esc(spec.noun || 'kết quả'); }
+            setResult: function (n, all) { shown = n; total = all == null ? null : all; draw(); }
         };
     }
 
-    // Dựng bảng tìm kiếm nâng cao cho .dtable: nút .js-adv mở khung .adv-panel, điều kiện "[Không] cột – giá trị" (toán tử quan hệ theo DEFAULT_OP, toán tử logic Không / Và / Hoặc); onChange() báo khi lọc đổi, trả về { matches(tr), count() }.
+    // Bộ lọc cho .dtable: có data-filter thì dùng filterPanel() theo cấu hình, không có thì tự dựng ô lọc theo từng cột (columnType()) rồi gọi filterPanel().
     function advancedPanel(card, rows, onChange) {
         var btn = card.querySelector('.js-adv'), panel = card.querySelector('.adv-panel');
         if (!btn || !panel) return null;
-        // Bảng có cấu hình bộ lọc theo mẫu thiết kế (data-filter) thì dùng filterPanel(); các bảng còn lại giữ bộ lọc cột – giá trị.
         if (card.dataset.filter) return filterPanel(btn, panel, rows, JSON.parse(card.dataset.filter), onChange);
 
-        var heads = Array.prototype.slice.call(card.querySelectorAll('thead th'));
+        var KIND = { choice: 'select', money: 'number', number: 'number', date: 'date', text: 'text' };
         var fields = [];
-        heads.forEach(function (th, i) {
+        Array.prototype.forEach.call(card.querySelectorAll('thead th'), function (th, i) {
             if (th.classList.contains('col-act')) return;
             var cells = rows.map(function (tr) { return tr.children[i] ? tr.children[i].textContent.trim() : ''; });
-            var kind = columnType(cells);
-            fields.push({ index: i, label: th.textContent.trim(), type: kind.type, values: kind.values || [] });
+            var t = columnType(cells);
+            fields.push({ key: 'c' + i, label: th.textContent.trim(), kind: KIND[t.type], col: i, options: t.values || null });
         });
         if (fields.length === 0) { btn.hidden = true; return null; }
-
-        var list = document.createElement('div');
-        list.className = 'adv-rows';
-        var foot = document.createElement('div');
-        foot.className = 'adv-foot';
-        foot.innerHTML = '<button type="button" class="btn-outline js-adv-add">+ Thêm điều kiện</button><button type="button" class="btn-outline js-adv-reset">Xóa bộ lọc</button>';
-        panel.appendChild(list); panel.appendChild(foot);
-
-        var conds = [];
-
-        // Thoát ký tự HTML.
-        function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
-        // Điều kiện đã có giá trị lọc chưa.
-        function isActive(c) { return c.value.value !== ''; }
-        // Đếm số điều kiện đang có giá trị.
-        function count() { return conds.filter(isActive).length; }
-        // Cập nhật số đếm trên nút và lọc lại bảng khi điều kiện đổi.
-        function changed() {
-            var n = count(), badge = btn.querySelector('.adv-count');
-            if (badge) { badge.textContent = n; badge.hidden = n === 0; }
-            onChange();
-        }
-
-        // Dựng ô nhập giá trị theo kiểu của cột đang chọn.
-        function buildValue(c) {
-            var f = fields[c.field.selectedIndex], el;
-            if (f.type === 'choice') {
-                el = document.createElement('select');
-                el.innerHTML = '<option value="">Chọn giá trị</option>' + f.values.map(function (v) { return '<option>' + esc(v) + '</option>'; }).join('');
-                el.addEventListener('change', changed);
-            } else {
-                el = document.createElement('input');
-                el.type = f.type === 'date' ? 'date' : (f.type === 'money' || f.type === 'number') ? 'number' : 'text';
-                el.placeholder = f.type === 'text' ? 'Giá trị...' : ''; el.autocomplete = 'off';
-                el.addEventListener('input', changed);
-            }
-            if (c.value) c.value.replaceWith(el);
-            c.value = el;
-        }
-
-        // Sắp xếp nhãn nối của các dòng điều kiện.
-        function layout() {
-            conds.forEach(function (c, i) { c.join.hidden = i === 0; c.lead.hidden = i !== 0; });
-        }
-
-        // Thêm một dòng điều kiện lọc.
-        function addCondition() {
-            var row = document.createElement('div');
-            row.className = 'adv-row';
-            var c = { row: row, value: null };
-            c.join = document.createElement('select');
-            c.join.className = 'adv-join';
-            c.join.innerHTML = '<option value="and">Và</option><option value="or">Hoặc</option>';
-            c.join.addEventListener('change', changed);
-            c.lead = document.createElement('span');
-            c.lead.className = 'adv-lead';
-            c.lead.textContent = 'Khi';
-            c.not = document.createElement('select');
-            c.not.className = 'adv-not';
-            c.not.setAttribute('aria-label', 'Phủ định điều kiện');
-            c.not.innerHTML = '<option value="">—</option><option value="not">Không</option>';
-            c.not.addEventListener('change', changed);
-            c.field = document.createElement('select');
-            c.field.innerHTML = fields.map(function (f, i) { return '<option value="' + i + '">' + esc(f.label) + '</option>'; }).join('');
-            c.del = document.createElement('button');
-            c.del.type = 'button'; c.del.className = 'adv-del'; c.del.setAttribute('aria-label', 'Xóa điều kiện'); c.del.textContent = '×';
-            buildValue(c);
-            c.field.addEventListener('change', function () { buildValue(c); row.insertBefore(c.value, c.del); changed(); });
-            c.del.addEventListener('click', function () {
-                if (conds.length === 1) { c.value.value = ''; } else { conds.splice(conds.indexOf(c), 1); row.remove(); layout(); }
-                changed();
-            });
-            row.appendChild(c.join); row.appendChild(c.lead); row.appendChild(c.not); row.appendChild(c.field); row.appendChild(c.value); row.appendChild(c.del);
-            conds.push(c); list.appendChild(row); layout();
-        }
-
-        foot.querySelector('.js-adv-add').addEventListener('click', addCondition);
-        foot.querySelector('.js-adv-reset').addEventListener('click', function () {
-            conds.slice(1).forEach(function (c) { c.row.remove(); });
-            conds.length = 1;
-            conds[0].value.value = '';
-            conds[0].join.value = 'and';
-            conds[0].not.value = '';
-            changed();
-        });
-        btn.addEventListener('click', function (e) {
-            e.stopPropagation();
-            panel.hidden = !panel.hidden;
-            btn.setAttribute('aria-expanded', String(!panel.hidden));
-        });
-        addCondition();
-
-        // Dòng thỏa biểu thức: các điều kiện đang nhập tách thành nhóm tại mỗi "Hoặc"; trong nhóm phải đúng hết (Và), đúng một nhóm là đủ (Hoặc)
-        function rowMatches(tr) {
-            var groups = [], current = null;
-            conds.forEach(function (c) {
-                if (!isActive(c)) return;
-                if (current === null || c.join.value === 'or') { current = []; groups.push(current); }
-                current.push(c);
-            });
-            if (groups.length === 0) return true;
-            return groups.some(function (g) {
-                return g.every(function (c) {
-                    var f = fields[c.field.selectedIndex];
-                    var text = tr.children[f.index] ? tr.children[f.index].textContent.trim() : '';
-                    var ok = test(f.type, DEFAULT_OP[f.type], c.value.value, text);
-                    return c.not.value === 'not' ? !ok : ok;
-                });
-            });
-        }
-        return { matches: rowMatches, count: count };
+        return filterPanel(btn, panel, rows, { id: location.pathname + '#' + card.id, noun: 'kết quả', fields: fields, quick: [] }, onChange);
     }
 
     return { fold: fold, matches: matches, parseNumber: parseNumber, parseDate: parseDate, advancedPanel: advancedPanel, filterPanel: filterPanel };

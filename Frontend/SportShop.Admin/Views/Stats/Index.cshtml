@@ -10,12 +10,19 @@
     string Cell(decimal v, StatCol c) => c.Pct ? Fmt.Pct(v) : c.Money ? Fmt.Money(v) : v.ToString("N0");
     // Giá trị gốc của ô cho wwwroot/js/stats-chart.js vẽ biểu đồ từ chính bảng này.
     string Raw(decimal v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
-    // Kiểu biểu đồ theo bảng: hóa đơn theo thời gian là đường, thu - chi theo kỳ là cột nhóm, loại sản phẩm là biểu đồ tròn, top 10 sản phẩm theo quý là thanh chồng từng quý, còn lại là thanh xếp hạng.
-    string ChartOf(string key) => key switch { "range" => "time", "period" => "columns", "category" => "donut", "productq" => "stack", _ => "bars" };
+    // Kiểu biểu đồ theo bảng (đều thấy được lên xuống): hóa đơn theo thời gian là đường, thu - chi theo kỳ là cột nhóm, loại sản phẩm là cột kỳ này so kỳ trước, nhân viên / khách hàng là cột nhóm Top 5 theo kỳ, sản phẩm là Top 10 (data-top).
+    string ChartOf(string key) => key switch { "range" => "time", "period" => "columns", "category" => "compare", _ => "pivot" };
     // Tiêu đề biểu đồ của từng bảng.
-    string ChartTitle(StatTable t) => t.Key switch { "category" => "Cơ cấu doanh thu theo loại sản phẩm", "range" => "Doanh thu theo thời gian", "period" => "So sánh thu, chi và lợi nhuận", "employee" => "Xếp hạng doanh thu nhân viên", "customer" => "Khách hàng mua nhiều nhất", "productq" => $"Doanh thu từng quý của top 10 sản phẩm năm {Model.Year}", _ => "Sản phẩm doanh thu cao nhất" };
+    string ChartTitle(StatTable t) => t.Key switch { "category" => "Doanh thu theo loại sản phẩm", "range" => "Doanh thu theo thời gian", "period" => "Thu, chi và lợi nhuận theo kỳ", "employee" => "Doanh thu nhân viên theo năm", "customer" => "Doanh thu khách hàng theo kỳ", "productq" => "Doanh thu sản phẩm theo quý", _ => "Doanh thu sản phẩm theo quý" };
+    // Dòng chú thích cuối biểu đồ: đơn vị và thời gian.
+    string ChartFoot(StatTable t) => t.Key == "productq" ? $"Đơn vị: đồng · năm {Model.Year}" : $"Đơn vị: đồng · {Model.From:dd/MM/yyyy} – {Model.To:dd/MM/yyyy}";
     // Mô tả dưới tên bảng: khoảng ngày và số dòng.
-    string TableSub(StatTable t) => t.Key == "productq" ? $"Năm {Model.Year} · 10 sản phẩm doanh thu cả năm cao nhất, chia theo quý" : $"Từ {Model.From:dd/MM/yyyy} đến {Model.To:dd/MM/yyyy} · {t.Rows.Count:N0} dòng";
+    string TableSub(StatTable t) => t.Key switch
+    {
+        "productq" => $"Năm {Model.Year} · 10 sản phẩm doanh thu cả năm cao nhất, chia theo quý",
+        "customer" => $"Từ {Model.From:dd/MM/yyyy} đến {Model.To:dd/MM/yyyy} · 5 khách hàng chi nhiều nhất",
+        _ => $"Từ {Model.From:dd/MM/yyyy} đến {Model.To:dd/MM/yyyy} · {t.Rows.Count:N0} dòng",
+    };
     bool byYear = Model.Kind == "product";
     int? yearArg = byYear ? Model.Year : null;
     // Ô tăng / giảm của bảng loại sản phẩm: so doanh thu (cột 1) với kỳ trước (cột 3).
@@ -150,7 +157,7 @@ else
                     <p>@TableSub(t)</p>
                 </div>
                 <div class="table-scroll stat-tbox">
-                    <table class="tbl stat-tbl" data-chart="@ChartOf(t.Key)" data-from="@query.from" data-to="@query.to">
+                    <table class="tbl stat-tbl" data-chart="@ChartOf(t.Key)" data-top="@(t.Key is "productq" or "product" ? 10 : 5)" data-pagesize="@(t.Key == "range" ? 8 : null)" data-from="@query.from" data-to="@query.to">
                         <thead>
                             <tr>
                                 <th>@t.First</th>
@@ -190,9 +197,12 @@ else
             <section class="card pad stat-chart" aria-label="Biểu đồ: @t.Title">
                 <div class="chart-head">
                     <div><h3>@ChartTitle(t)</h3><p class="sc-sub"></p></div>
-                    <div class="sc-legend" hidden></div>
+                    <select class="sf-input sc-pick" aria-label="Chọn đối tượng xem trên biểu đồ" hidden></select>
                 </div>
+                <div class="sc-tiles"></div>
                 <div class="sc-plot"></div>
+                <div class="sc-legend" hidden></div>
+                <p class="sc-foot">@ChartFoot(t)</p>
                 <div class="empty" hidden>Chưa có dữ liệu để vẽ biểu đồ trong khoảng thời gian này.</div>
             </section>
         </div>

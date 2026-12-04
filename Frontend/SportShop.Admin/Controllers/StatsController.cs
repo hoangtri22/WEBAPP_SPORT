@@ -1,4 +1,4 @@
-using ClosedXML.Excel;
+﻿using ClosedXML.Excel;
 using Microsoft.AspNetCore.Mvc;
 using SportShop.Admin.Models;
 
@@ -212,7 +212,13 @@ public class StatsController(ShopData db) : Controller
             tables.Add(Pivot("employee", "Hóa đơn theo nhân viên và năm", "Nhân viên", inv, Employee, i => YearOf(i.Date), years, i => i.Total));
 
         if (Want("customer"))
-            tables.Add(Pivot("customer", $"Hóa đơn theo khách hàng và {unit}", "Khách hàng", inv, i => i.Customer, i => SlotOf(i.Date), slots, i => i.Total));
+        {
+            // Chỉ giữ Top 5 khách chi nhiều nhất (khớp biểu đồ); dòng Tổng cộng chỉ cộng 5 khách này.
+            var cusAll = Pivot("customer", "", "Khách hàng", inv, i => i.Customer, i => SlotOf(i.Date), slots, i => i.Total);
+            var top5 = cusAll.Rows.Take(5).ToList();
+            tables.Add(new StatTable("customer", $"Top 5 khách hàng theo {unit}", "Khách hàng", cusAll.Cols, top5,
+                Enumerable.Range(0, cusAll.Cols.Count).Select(i => top5.Sum(r => r.Values[i])).ToArray()));
+        }
 
         if (kind == "product")
         {

@@ -540,15 +540,24 @@ function drawPager(pagerEl, page, pages, go) {
         b.addEventListener('click', function () { go(target); });
         pagerEl.appendChild(b);
     }
+    // Thêm dấu … giữa các nhóm số trang.
+    function gap() { var s = document.createElement('span'); s.className = 'pager-gap'; s.textContent = '…'; pagerEl.appendChild(s); }
     add('&lsaquo;', page - 1, page === 1);
-    for (var p = 1; p <= pages; p++) add(String(p), p, false, p === page);
+    // Nhiều trang thì chỉ hiện trang đầu, cuối và hai trang quanh trang đang xem để thanh phân trang không xuống dòng.
+    var last = 0;
+    for (var p = 1; p <= pages; p++) {
+        if (pages > 7 && p !== 1 && p !== pages && Math.abs(p - page) > 1) continue;
+        if (last && p - last > 1) gap();
+        add(String(p), p, false, p === page);
+        last = p;
+    }
     add('&rsaquo;', page + 1, page === pages);
 }
 
-// Phân trang các bảng .tbl không có thanh phân trang sẵn (trang Tổng quan, Báo cáo, Thống kê, trang chi tiết và khung xem nhanh): tối đa 15 hàng mỗi trang, không chạm bảng nhập liệu .mini trong form.
+// Phân trang các bảng .tbl không có thanh phân trang sẵn (trang Tổng quan, Báo cáo, Thống kê, trang chi tiết và khung xem nhanh): tối đa 15 hàng mỗi trang (bảng có data-pagesize thì theo số đó), không chạm bảng nhập liệu .mini trong form.
 function pagePlainTables(root) {
-    var pageSize = 15;
     root.querySelectorAll('table.tbl:not(.mini)').forEach(function (table) {
+        var pageSize = parseInt(table.dataset.pagesize, 10) || 15;
         var card = table.closest('.dtable');
         if (card && card.querySelector('.pager')) return;
         var body = table.tBodies[0];
@@ -689,12 +698,22 @@ document.addEventListener('click', function (e) {
 
     // Đóng khung xem nhanh, bỏ đánh dấu dòng và trả lại menu trái nếu đã tự thu gọn.
     function close() {
-        panel.hidden = true; current = '';
-        document.body.classList.remove('peek-open', 'peek-order-open');
-        panel.classList.remove('peek-order');
+        panel.hidden = true; current = ''; panel.style.top = '';
+        document.body.classList.remove('peek-open', 'peek-order-open', 'peek-wide-open');
+        panel.classList.remove('peek-order', 'peek-wide');
         if (autoCollapsed) { document.body.classList.remove('collapsed'); autoCollapsed = false; }
         rows.forEach(function (r) { r.classList.remove('peek-on'); });
     }
+
+    // Đặt mép trên khung xem nhanh ngang khung danh sách (ngay dưới tiêu đề trang), cuộn trang thì dính sát dưới thanh trên cùng.
+    function place() {
+        var head = document.querySelector('.content > .page-head');
+        if (panel.hidden || !head) { panel.style.top = ''; return; }
+        var top = head.getBoundingClientRect().bottom + parseFloat(getComputedStyle(head).marginBottom);
+        panel.style.top = Math.max(76, top) + 'px';
+    }
+    window.addEventListener('scroll', place, { passive: true });
+    window.addEventListener('resize', place);
 
     // Hiện nội dung đã tải trong khung xem nhanh.
     function show(url) {
@@ -704,9 +723,14 @@ document.addEventListener('click', function (e) {
         var isOrder = Array.prototype.some.call(panel.querySelectorAll('.card-title'), function (el) { return el.textContent.trim() === 'Chi tiết đơn hàng'; });
         panel.classList.toggle('peek-order', isOrder);
         document.body.classList.toggle('peek-order-open', isOrder);
+        // Danh sách ít cột (như Loại sản phẩm, tối đa 5 cột) thì thu hẹp bảng bên trái, cho khung chi tiết rộng ra (.peek-wide) để bảng con bên trong không phải kéo ngang.
+        var list = rows.length && rows[0].closest('table'), wide = !isOrder && !!list && list.querySelectorAll('thead th').length <= 5;
+        panel.classList.toggle('peek-wide', wide);
+        document.body.classList.toggle('peek-wide-open', wide);
         panel.scrollTop = 0; panel.hidden = false;
         document.body.classList.add('peek-open');
         if (window.innerWidth < 1600 && !document.body.classList.contains('collapsed')) { document.body.classList.add('collapsed'); autoCollapsed = true; }
+        place();
     }
     // Mở chi tiết của dòng tr: dùng bản đã lưu hoặc tải qua fetch.
     function open(tr) {

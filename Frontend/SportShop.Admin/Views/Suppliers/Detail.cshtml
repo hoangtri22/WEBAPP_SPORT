@@ -16,25 +16,15 @@
     </div>
 </div>
 
-<div class="grid2">
-    <section class="card pad">
-        <h3 class="card-h">Thông tin liên hệ</h3>
-        <dl class="kv">
-            <dt>Số điện thoại</dt><dd>@(string.IsNullOrEmpty(M.Phone) ? "-" : M.Phone)</dd>
-            <dt>Email</dt><dd>@(string.IsNullOrEmpty(M.Email) ? "-" : M.Email)</dd>
-            <dt>Địa chỉ</dt><dd>@(string.IsNullOrEmpty(M.Address) ? "-" : M.Address)</dd>
-        </dl>
-    </section>
-    <section class="card pad">
-        <h3 class="card-h">Nhập hàng</h3>
-        <dl class="kv">
-            <dt>Số phiếu nhập</dt><dd>@slips.Count</dd>
-            <dt>Tổng số lượng</dt><dd>@slips.Sum(p => p.Quantity) sản phẩm</dd>
-            <dt>Tổng giá trị</dt><dd>@Fmt.Money(slips.Sum(p => p.Total))</dd>
-            <dt>Lần nhập gần nhất</dt><dd>@(slips.Count == 0 ? "-" : Fmt.Date(slips[0].Date))</dd>
-        </dl>
-    </section>
-</div>
+<section class="card pad">
+    <h3 class="card-h">Nhập hàng</h3>
+    <dl class="kv">
+        <dt>Số phiếu nhập</dt><dd>@slips.Count</dd>
+        <dt>Tổng số lượng</dt><dd>@slips.Sum(p => p.Quantity) sản phẩm</dd>
+        <dt>Tổng giá trị</dt><dd>@Fmt.Money(slips.Sum(p => p.Total))</dd>
+        <dt>Lần nhập gần nhất</dt><dd>@(slips.Count == 0 ? "-" : Fmt.Date(slips[0].Date))</dd>
+    </dl>
+</section>
 
 <section class="card">
     <div class="card-title">Phiếu nhập từ nhà cung cấp</div>
@@ -46,14 +36,24 @@
     {
         <div class="table-wrap">
             <table class="tbl">
-                <thead><tr><th>Mã phiếu</th><th>Ngày nhập</th><th class="r">Số lượng</th><th>Nhân viên lập</th><th class="r">Tổng giá trị</th></tr></thead>
+                <thead><tr><th>Mã phiếu</th><th>Ngày nhập</th><th class="r">Số lượng</th><th class="col-name">Nhân viên lập</th><th class="r">Tổng giá trị</th></tr></thead>
                 <tbody>
                     @foreach (var p in slips)
                     {
-                        <tr><td><a class="code" asp-controller="Imports" asp-action="Detail" asp-route-id="@p.Id">PN@(p.Id.ToString("D3"))</a></td><td>@Fmt.Date(p.Date)</td><td class="r">@p.Quantity</td><td>@p.Employee</td><td class="r">@Fmt.Money(p.Total)</td></tr>
+                        <tr><td><a class="code" asp-controller="Imports" asp-action="Detail" asp-route-id="@p.Id">PN@(p.Id.ToString("D3"))</a></td><td>@Fmt.Date(p.Date)</td><td class="r">@p.Quantity</td><td class="col-name">@p.Employee</td><td class="r">@Fmt.Money(p.Total)</td></tr>
                     }
                 </tbody>
             </table>
         </div>
     }
+</section>
+
+@* Thông tin liên hệ đặt cuối, sau phiếu nhập. *@
+<section class="card pad">
+    <h3 class="card-h">Thông tin liên hệ</h3>
+    <dl class="kv">
+        <dt>Số điện thoại</dt><dd>@(string.IsNullOrEmpty(M.Phone) ? "-" : M.Phone)</dd>
+        <dt>Email</dt><dd>@(string.IsNullOrEmpty(M.Email) ? "-" : M.Email)</dd>
+        <dt>Địa chỉ</dt><dd>@(string.IsNullOrEmpty(M.Address) ? "-" : M.Address)</dd>
+    </dl>
 </section>

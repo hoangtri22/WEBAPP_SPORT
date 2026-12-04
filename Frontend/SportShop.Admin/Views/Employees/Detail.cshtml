@@ -63,7 +63,7 @@
                 <tbody>
                     @foreach (var o in orders)
                     {
-                        <tr><td><a class="code" asp-controller="Orders" asp-action="Detail" asp-route-id="@o.Code">@o.Code</a></td><td>@Model.CustomerNames[o.CustomerId]</td><td>@Fmt.DateTimeDot(o.Date)</td><td class="r">@Fmt.Money(o.Total)</td><td>@Fmt.Cell(Fmt.OrderStatus(o.Status))</td></tr>
+                        <tr><td><a class="code" asp-controller="Orders" asp-action="Detail" asp-route-id="@o.Code">@o.Code</a></td><td>@Model.CustomerNames[o.CustomerId]</td><td>@o.Date.ToString("dd/MM/yy") <span class="muted">@o.Date.ToString("HH:mm")</span></td><td class="r">@Fmt.Money(o.Total)</td><td>@Fmt.Cell(Fmt.OrderStatus(o.Status))</td></tr>
                     }
                 </tbody>
             </table>

@@ -104,10 +104,12 @@ public class AccountController : Controller
         return RedirectToAction("Index", "Home");
     }
 
-    // Kiểm tra dữ liệu form đăng nhập/đăng ký (tên đăng nhập, email, SĐT 10 số, mật khẩu từ 6 ký tự); lỗi ghi vào vm.Errors.
+    // Kiểm tra dữ liệu form đăng nhập/đăng ký (tên đăng ký 3–50 ký tự không dấu như Web Admin, email, SĐT 10 số, mật khẩu từ 6 ký tự); lỗi ghi vào vm.Errors.
     static void Validate(AuthVm vm, string? username, string? email, string? phone, string? password)
     {
         if (string.IsNullOrWhiteSpace(username)) vm.Errors["username"] = "Vui lòng nhập tên đăng nhập.";
+        else if (vm.IsRegister && !Regex.IsMatch(username.Trim(), @"^[A-Za-z0-9._-]{3,50}$"))
+            vm.Errors["username"] = "Tên đăng nhập gồm 3–50 ký tự chữ, số, dấu chấm, gạch ngang hoặc gạch dưới (không dấu, không khoảng trắng).";
         if (vm.IsRegister && !Regex.IsMatch(email ?? "", @"^[^\s@]+@[^\s@]+\.[^\s@]+$")) vm.Errors["email"] = "Email chưa đúng định dạng.";
         if (vm.IsRegister && !Regex.IsMatch(phone ?? "", @"^0\d{9}$")) vm.Errors["phone"] = "Số điện thoại cần gồm 10 chữ số.";
         if ((password ?? "").Length < 6) vm.Errors["password"] = "Mật khẩu cần có ít nhất 6 ký tự.";

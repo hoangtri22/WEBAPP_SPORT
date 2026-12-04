@@ -3,11 +3,13 @@ using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace SportShop.CustomerWeb.Models;
 
-/// <summary>Điều kiện tìm sản phẩm dùng chung cho mọi chỗ tìm kiếm: ô tìm ở đầu trang, bộ lọc ở trang cửa hàng và tìm kiếm nâng cao. Đọc thẳng từ chuỗi truy vấn (?q=...&amp;nq=...&amp;cat=...&amp;ncat=...&amp;min=...&amp;max=...&amp;size=...&amp;nsize=...&amp;color=...&amp;ncolor=...&amp;sort=...) và được ShopStore.Search() dùng để dựng câu SQL.</summary>
+/// <summary>Điều kiện tìm sản phẩm dùng chung cho mọi chỗ tìm kiếm: ô tìm ở đầu trang, bộ lọc ở trang cửa hàng và tìm kiếm nâng cao. Đọc thẳng từ chuỗi truy vấn (?q=...&amp;anyq=...&amp;nq=...&amp;cat=...&amp;ncat=...&amp;min=...&amp;max=...&amp;size=...&amp;nsize=...&amp;color=...&amp;ncolor=...&amp;sort=...) và được ShopStore.Search() dùng để dựng câu SQL.</summary>
 public class ProductQuery
 {
     /// <summary>Từ khóa: mỗi từ phải có trong tên sản phẩm hoặc tên loại (không phân biệt hoa thường và dấu).</summary>
     [FromQuery(Name = "q")] public string? Keyword { get; set; }
+    /// <summary>?anyq=true: kết hợp các từ khóa bằng HOẶC (OR), chỉ cần có một từ; mặc định VÀ (AND), phải có đủ các từ.</summary>
+    [FromQuery(Name = "anyq")] public bool AnyWord { get; set; }
     /// <summary>Không chứa từ khóa (NOT): sản phẩm có một trong các từ này trong tên hoặc tên loại thì bị loại.</summary>
     [FromQuery(Name = "nq")] public string? NotKeyword { get; set; }
     [FromQuery(Name = "cat")] public int? Category { get; set; }
@@ -37,8 +39,8 @@ public class ProductQuery
     /// <summary>Có lọc theo biến thể (khoảng giá, size, màu) không; ShopStore.Search() dùng để xét từng biến thể.</summary>
     public bool HasVariantFilter => MinPrice is > 0 || MaxPrice is > 0 || !string.IsNullOrWhiteSpace(Size) || !string.IsNullOrWhiteSpace(Color);
 
-    /// <summary>Có dùng bộ lọc nâng cao (khoảng giá, size, màu, điều kiện Không) không.</summary>
-    public bool IsAdvanced => HasVariantFilter || NotWords.Length > 0 || (NotCategory && Category != null);
+    /// <summary>Có dùng bộ lọc nâng cao (khoảng giá, size, màu, điều kiện Không, từ khóa HOẶC) không.</summary>
+    public bool IsAdvanced => HasVariantFilter || NotWords.Length > 0 || (NotCategory && Category != null) || (AnyWord && Words.Length > 1);
 
     /// <summary>Mô tả ngắn các điều kiện nâng cao đang dùng, ví dụ "Giá từ 100.000₫ đến 500.000₫ · Size M".</summary>
     public string AdvancedSummary()
@@ -50,6 +52,7 @@ public class ProductQuery
         if (!string.IsNullOrWhiteSpace(Size)) parts.Add((NotSize ? "Không có size " : "Size ") + Size);
         if (!string.IsNullOrWhiteSpace(Color)) parts.Add((NotColor ? "Không có màu " : "Màu ") + Color);
         if (NotCategory && Category != null) parts.Add("Loại trừ loại đã chọn");
+        if (AnyWord && Words.Length > 1) parts.Add("Có một trong các từ \"" + string.Join(' ', Words) + "\"");
         if (NotWords.Length > 0) parts.Add("Không chứa \"" + string.Join(' ', NotWords) + "\"");
         return string.Join(" · ", parts);
     }

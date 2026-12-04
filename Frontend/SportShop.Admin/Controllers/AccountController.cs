@@ -7,8 +7,8 @@ using SportShop.Admin.Models;
 
 namespace SportShop.Admin.Controllers;
 
-// Đăng nhập, đăng xuất và hồ sơ quản trị, kiểm tra tài khoản qua ShopData.
-public class AccountController(ShopData db) : Controller
+// Đăng nhập, đăng xuất và hồ sơ quản trị, kiểm tra tài khoản qua ShopData, chặn dò mật khẩu bằng LoginThrottle.
+public class AccountController(ShopData db, SportShop.CustomerWeb.Services.LoginThrottle throttle) : Controller
 {
     // Trang đăng nhập quản trị (Views/Account/Login.cshtml); đã đăng nhập thì về trang Tổng quan.
     [HttpGet, AllowAnonymous]
@@ -20,19 +20,25 @@ public class AccountController(ShopData db) : Controller
         return View();
     }
 
-    // Đăng nhập quản trị: gọi ShopData.CheckLogin() kiểm tra TAI_KHOAN/NHAN_VIEN trong MySQL; đúng thì tạo cookie đăng nhập kèm claim họ tên, vai trò, employee_id.
+    // Đăng nhập quản trị: sai 5 lần thì LoginThrottle khóa 5 phút theo tên + IP để tránh dò mật khẩu; gọi ShopData.CheckLogin() kiểm tra TAI_KHOAN/NHAN_VIEN; đúng thì tạo cookie kèm claim họ tên, vai trò, employee_id.
     [HttpPost, AllowAnonymous, ValidateAntiForgeryToken]
     public async Task<IActionResult> Login(string username, string password, string? returnUrl)
     {
-        var r = db.CheckLogin(username ?? "", password ?? "");
+        string? ip = HttpContext.Connection.RemoteIpAddress?.ToString();
+        int minutesLeft = throttle.MinutesLeft(username ?? "", ip);
+        var r = minutesLeft > 0
+            ? LoginResult.Fail($"Bạn đăng nhập sai quá nhiều lần. Vui lòng thử lại sau {minutesLeft} phút.")
+            : db.CheckLogin(username ?? "", password ?? "");
         if (!r.Ok)
         {
+            if (minutesLeft == 0 && r.Error == ShopData.WrongLogin) throttle.Fail(username ?? "", ip);
             ViewBag.Bare = true;
             ViewBag.ReturnUrl = returnUrl;
             ViewBag.Error = r.Error;
             ViewBag.Username = username;
             return View();
         }
+        throttle.Reset(username ?? "", ip);
 
         var claims = new List<Claim>
         {

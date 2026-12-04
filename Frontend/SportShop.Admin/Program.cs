@@ -1,4 +1,5 @@
 using System.Net;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Mvc.Authorization;
 using Microsoft.Extensions.FileProviders;
@@ -18,13 +19,25 @@ builder.Services.AddSingleton<DataCache>();
 builder.Services.AddScoped<ShopData>();
 builder.Services.AddSingleton<ShopCommands>();
 builder.Services.AddSingleton<ReportStore>();
+builder.Services.AddSingleton<SportShop.CustomerWeb.Services.LoginThrottle>();
 
+// Cookie đăng nhập 8 giờ; mỗi yêu cầu gọi ShopData.StaffStillActive() để tài khoản bị khóa hoặc nhân viên nghỉ việc bị đăng xuất ngay.
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(o =>
     {
         o.LoginPath = "/";
         o.AccessDeniedPath = "/";
         o.ExpireTimeSpan = TimeSpan.FromHours(8);
+        o.Events.OnValidatePrincipal = async ctx =>
+        {
+            string? username = ctx.Principal?.FindFirst("username")?.Value;
+            var db = ctx.HttpContext.RequestServices.GetRequiredService<ShopData>();
+            if (username == null || !db.StaffStillActive(username))
+            {
+                ctx.RejectPrincipal();
+                await ctx.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            }
+        };
     });
 builder.Services.AddControllersWithViews(o => { o.Filters.Add(new AuthorizeFilter()); o.Filters.Add<SportShop.Admin.Controllers.LayoutDataFilter>(); });
 
@@ -67,6 +80,9 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+
+// Lỗi 4xx/5xx không có nội dung (URL sai, NotFound()) thì chạy lại Home/StatusPage để hiện trang báo lỗi có đường quay lại, thay vì trang trắng của trình duyệt.
+app.UseStatusCodePagesWithReExecute("/Home/StatusPage", "?code={0}");
 
 var imagesDir = Path.GetFullPath(Path.Combine(app.Environment.ContentRootPath, app.Configuration["Paths:Images"] ?? "../../Backend/Images"));
 if (Directory.Exists(imagesDir))

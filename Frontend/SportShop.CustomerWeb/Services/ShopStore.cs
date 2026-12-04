@@ -35,7 +35,7 @@ public class ShopStore(IConfiguration config, CartStore carts, CatalogCache cata
     // Khóa sắp xếp: như Fold nhưng "đ" đứng cùng "d" (cách MySQL xếp tên và màu: Cam, Đen, Đỏ, Hồng).
     static string SortKey(string? s) => Fold(s).Replace('đ', 'd');
 
-    // Tìm sản phẩm theo ProductQuery trên CatalogCache để không truy vấn MySQL: tự động áp khuyến mãi theo sản phẩm (KM_THEO_SP); giá, size, màu áp lên biến thể còn bán và còn hàng.
+    // Tìm sản phẩm theo ProductQuery trên CatalogCache để không truy vấn MySQL: từ khóa kết hợp VÀ hoặc HOẶC (AnyWord), tự động áp khuyến mãi theo sản phẩm (KM_THEO_SP); giá, size, màu áp lên biến thể còn bán và còn hàng.
     public List<ShopProduct> Search(ProductQuery q)
     {
         if (q.MinPrice > 0 && q.MaxPrice > 0 && q.MinPrice > q.MaxPrice) (q.MinPrice, q.MaxPrice) = (q.MaxPrice, q.MinPrice);
@@ -49,7 +49,8 @@ public class ShopStore(IConfiguration config, CartStore carts, CatalogCache cata
         {
             if (q.Category is int category && (p.CategoryId == category) == q.NotCategory) continue;
             var text = Fold(p.Name) + "\n" + Fold(p.Category);
-            if (words.Any(w => !text.Contains(w)) || notWords.Any(text.Contains)) continue;
+            bool keywordMiss = q.AnyWord ? words.Length > 0 && !words.Any(text.Contains) : words.Any(w => !text.Contains(w));
+            if (keywordMiss || notWords.Any(text.Contains)) continue;
             decimal salePct = snap.ActivePromo(p.Id)?.Percent ?? 0m;
             decimal SaleOf(decimal orig) => CatalogCache.SalePrice(orig, salePct);
             bool Has(Func<CatalogVariant, bool> match) => p.Variants.Any(v => v.Visible && v.Stock > 0 && match(v));
@@ -152,6 +153,21 @@ public class ShopStore(IConfiguration config, CartStore carts, CatalogCache cata
         // Mã chỉ cần mua thêm (thiếu tiền đơn) đứng trước, các lý do khác (hạng, sinh nhật, khách mới...) xếp sau.
         return (usable.OrderByDescending(x => x.Discount).ThenBy(x => x.Promo.Code).ToList(),
                 unavailable.OrderBy(x => x.Reason.Contains("mua thêm") ? 0 : 1).ToList());
+    }
+
+    // Đánh giá đang hiện của một sản phẩm cho trang Views/Shop/Detail.cshtml: PHAN_HOI (loai = danh_gia, an_hien = 1) kèm trả lời mới nhất trong TRA_LOI_PHAN_HOI, tối đa 20 dòng mới nhất.
+    public List<ProductReview> Reviews(int productId)
+    {
+        using var c = Open();
+        return c.Query("""
+            SELECT kh.ten, ph.so_sao, ph.noi_dung, ph.ngay_gui,
+                   (SELECT t.noi_dung FROM TRA_LOI_PHAN_HOI t WHERE t.ma_phan_hoi = ph.ma_phan_hoi ORDER BY t.ma_tra_loi DESC LIMIT 1) AS tra_loi
+            FROM PHAN_HOI ph LEFT JOIN KHACH_HANG kh ON kh.ma_khach_hang = ph.ma_khach_hang
+            WHERE ph.ma_san_pham = @productId AND ph.an_hien = 1 AND ph.loai = 'danh_gia' AND ph.so_sao BETWEEN 1 AND 5
+            ORDER BY ph.ngay_gui DESC, ph.ma_phan_hoi DESC LIMIT 20
+            """, new { productId }).Cast<IDictionary<string, object?>>()
+            .Select(r => new ProductReview(S(r, "ten") is { Length: > 0 } name ? name : "Khách hàng", I(r, "so_sao"), S(r, "noi_dung"),
+                Convert.ToDateTime(r["ngay_gui"], CultureInfo.InvariantCulture), NS(r, "tra_loi"))).ToList();
     }
 
     // Các chương trình khuyến mãi tổng hợp đang diễn ra (gồm cả 3 phần: mã voucher, mức giảm hóa đơn, sản phẩm giảm giá).
@@ -296,7 +312,7 @@ public class ShopStore(IConfiguration config, CartStore carts, CatalogCache cata
     // Lấy các dòng giỏ của khách trong session.
     public List<CartLine> CartLines(ISession session) => CustomerOf(session) > 0 ? CartLines(CustomerOf(session)) : [];
 
-    // Dòng giỏ: số lượng từ CartStore, giá gốc và % giảm giá từ KM_THEO_SP đang hiệu lực; giữ dòng hết hàng đến khi checkout từ chối hoặc khách xóa.
+    // Dòng giỏ: số lượng từ CartStore, giá gốc và % giảm giá từ KM_THEO_SP đang hiệu lực, OnSale = false khi sản phẩm đã ẩn; giữ dòng hết hàng đến khi checkout từ chối hoặc khách xóa.
     public List<CartLine> CartLines(int customerId)
     {
         var cart = GetCart(customerId);
@@ -305,7 +321,8 @@ public class ShopStore(IConfiguration config, CartStore carts, CatalogCache cata
         using var c = Open();
         var rows = c.Query("""
             SELECT bt.ma_bien_the, sp.ma_san_pham, sp.ten_san_pham, bt.kich_co, bt.mau_sac, bt.hinh_anh, bt.gia_ban,
-                   CASE WHEN bt.trang_thai='hien' AND sp.trang_thai='hien' THEN bt.so_luong_ton ELSE 0 END AS stock
+                   CASE WHEN bt.trang_thai='hien' AND sp.trang_thai='hien' THEN bt.so_luong_ton ELSE 0 END AS stock,
+                   bt.trang_thai='hien' AND sp.trang_thai='hien' AS on_sale
             FROM BIEN_THE_SP bt JOIN SAN_PHAM sp ON sp.ma_san_pham=bt.ma_san_pham WHERE bt.ma_bien_the IN @ids
             """, new { ids }).Cast<IDictionary<string, object?>>().ToList();
         if (rows.Count == 0) return [];
@@ -327,7 +344,7 @@ public class ShopStore(IConfiguration config, CartStore carts, CatalogCache cata
             decimal pct = saleMap.GetValueOrDefault(prodId);
             decimal sale = CatalogCache.SalePrice(orig, pct);
             return new CartLine(I(r, "ma_bien_the"), prodId, S(r, "ten_san_pham"), NS(r, "kich_co"), NS(r, "mau_sac"), NS(r, "hinh_anh"),
-                sale, cart[I(r, "ma_bien_the")], I(r, "stock"), orig, pct);
+                sale, cart[I(r, "ma_bien_the")], I(r, "stock"), orig, pct, I(r, "on_sale") == 1);
         }).OrderBy(l => l.Name).ToList();
     }
 

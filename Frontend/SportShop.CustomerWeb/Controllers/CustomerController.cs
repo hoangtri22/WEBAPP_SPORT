@@ -36,7 +36,7 @@ public class CustomerController(DbStatus db, CustomerStore store, ShopStore shop
         return View(new ProfileVm(true, me, x.All, x.Selected));
     }
 
-    // Cập nhật hồ sơ: kiểm tra họ tên, email, SĐT, giới tính, ngày sinh rồi gọi CustomerStore.UpdateProfile() ghi vào KHACH_HANG, TAI_KHOAN, KHACH_HANG_SO_THICH.
+    // Cập nhật hồ sơ: kiểm tra họ tên, email, SĐT, giới tính, ngày sinh (từ 1900 đến hôm nay) rồi gọi CustomerStore.UpdateProfile() ghi vào KHACH_HANG, TAI_KHOAN, KHACH_HANG_SO_THICH.
     [HttpPost, ValidateAntiForgeryToken]
     public IActionResult Profile(string fullName, string email, string phone, DateTime? birth, string gender, string[] interests)
     {
@@ -48,7 +48,7 @@ public class CustomerController(DbStatus db, CustomerStore store, ShopStore shop
             !Regex.IsMatch(email, @"^[^\s@]+@[^\s@]+\.[^\s@]+$") ? "Email chưa đúng định dạng." :
             !Regex.IsMatch(phone, @"^0\d{9}$") ? "Số điện thoại cần gồm 10 chữ số." :
             gender is not ("Nam" or "Nữ" or "Khác") ? "Giới tính không hợp lệ." :
-            birth > DateTime.Today ? "Ngày sinh không hợp lệ." : null;
+            birth > DateTime.Today || birth < new DateTime(1900, 1, 1) ? "Ngày sinh không hợp lệ (từ năm 1900 đến hôm nay)." : null;
         error ??= store.UpdateProfile(CustomerId, fullName, email, phone, birth, gender, interests ?? []);
 
         TempData["Notice"] = error ?? "Đã lưu thông tin cá nhân.";
@@ -131,7 +131,7 @@ public class CustomerController(DbStatus db, CustomerStore store, ShopStore shop
             Current = current,
             Questions = current == null ? [] : store.Questions(current.Id),
             JustDone = done,
-            Error = TempData["Notice"] as string,
+            Error = TempData["SurveyError"] as string,
         });
     }
 
@@ -152,7 +152,7 @@ public class CustomerController(DbStatus db, CustomerStore store, ShopStore shop
         var error = store.SubmitSurvey(id, CustomerId, answers);
         if (error != null)
         {
-            TempData["Notice"] = error;
+            TempData["SurveyError"] = error;
             return RedirectToAction(nameof(Surveys), new { id });
         }
         return RedirectToAction(nameof(Surveys), new { id = (int?)null, done = true });

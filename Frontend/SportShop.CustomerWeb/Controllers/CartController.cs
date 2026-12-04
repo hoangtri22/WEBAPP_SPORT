@@ -31,13 +31,14 @@ public class CartController(DbStatus db, ShopStore shop, GuestStore guests) : Co
             : View(new CartPageVm(lines, shop.BestOrderPromo(ShopperId, subtotal), shop.OrderUpsell(ShopperId, lines, subtotal)));
     }
 
-    // Thêm vào giỏ: gọi ShopStore.AddToCart() kiểm tra tồn kho trong BIEN_THE_SP và lưu giỏ qua CartStore, tải lại trang back (trang chi tiết) và đưa tên sản phẩm, phiên bản, số lượng vừa thêm (hoặc lỗi) vào TempData["CartAdded"] / TempData["CartAddError"] để _Layout hiện khung thông báo rõ ràng; buyNow = true thì chuyển thẳng sang Checkout.
+    // Thêm vào giỏ: số lượng không phải số thì báo lỗi, còn lại gọi ShopStore.AddToCart() kiểm tra tồn kho; kết quả đưa vào TempData["CartAdded"] / TempData["CartAddError"], buyNow thì sang Checkout.
     [HttpPost, ValidateAntiForgeryToken]
     public IActionResult Add(int variantId, int qty = 1, bool buyNow = false, string? back = null)
     {
         if (!db.IsConnected) return View("~/Views/Shop/NoDb.cshtml");
         EnsureShopper();
-        var error = shop.AddToCart(HttpContext.Session, variantId, qty);
+        var error = ModelState.TryGetValue("qty", out var qtyState) && qtyState.Errors.Count > 0
+            ? "Số lượng không hợp lệ." : shop.AddToCart(HttpContext.Session, variantId, qty);
         if (error == null && buyNow)
         {
             TempData["ShopNotice"] = "Đã thêm vào giỏ hàng.";
@@ -107,7 +108,7 @@ public class CartController(DbStatus db, ShopStore shop, GuestStore guests) : Co
         return View(BuildCheckout(lines, receiver, 0, null, pickBest: true));
     }
 
-    // Đặt hàng: nút "Áp dụng" (apply) chỉ tính lại mã giảm giá; ngược lại gọi ShopStore.PlaceOrder() ghi đơn vào MySQL, xóa giỏ rồi chuyển sang trang Done.
+    // Đặt hàng: nút "Áp dụng" (apply) chỉ tính lại mã giảm giá; giỏ có sản phẩm ngừng bán hoặc vượt tồn thì quay lại giỏ báo lý do; ngược lại gọi ShopStore.PlaceOrder() ghi đơn vào MySQL, xóa giỏ rồi chuyển sang trang Done.
     [HttpPost, ValidateAntiForgeryToken]
     public IActionResult Checkout(string name, string phone, string address, int payMethod, string? voucher, string? apply, string? voucherCode)
     {
@@ -125,6 +126,11 @@ public class CartController(DbStatus db, ShopStore shop, GuestStore guests) : Co
             return View(vm);
         }
 
+        if (lines.FirstOrDefault(l => !l.OnSale) is { } stopped)
+        {
+            TempData["StockError"] = $"Sản phẩm \"{stopped.Name}\" đã ngừng bán, vui lòng xóa khỏi giỏ hàng trước khi đặt hàng.";
+            return RedirectToAction(nameof(Index));
+        }
         if (lines.Any(l => !l.Enough))
         {
             TempData["StockError"] = "Có sản phẩm vượt quá tồn kho, vui lòng chỉnh lại số lượng trong giỏ hàng.";

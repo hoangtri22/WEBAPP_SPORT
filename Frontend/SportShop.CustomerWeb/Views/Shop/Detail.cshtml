@@ -3,6 +3,7 @@
     var p = Model.Product;
     ViewData["Title"] = p.Name;
     var related = (List<ShopProduct>)ViewBag.Related;
+    var reviews = (List<ProductReview>)ViewBag.Reviews;
     var first = Model.Variants.FirstOrDefault(v => v.Stock > 0);
     var image = first?.Image ?? p.Image;
 }
@@ -77,6 +78,26 @@
             </ul>
         </div>
     </div>
+
+    <div class="shop-section-heading related-head"><div><span>ĐÁNH GIÁ</span><h2>Khách hàng nói gì</h2></div></div>
+    @if (reviews.Count == 0)
+    {
+        <p class="review-empty">Sản phẩm chưa có đánh giá.</p>
+    }
+    else
+    {
+        <div class="review-summary"><strong>@reviews.Average(r => r.Stars).ToString("0.#")</strong> <span class="review-stars">@(new string('★', (int)Math.Round(reviews.Average(r => r.Stars))))</span> <small>@reviews.Count đánh giá</small></div>
+        <div class="review-list">
+            @foreach (var r in reviews)
+            {
+                <div class="review-item">
+                    <div class="review-head"><strong>@r.Customer</strong><span class="review-stars" aria-label="@r.Stars sao">@(new string('★', r.Stars))<span class="review-off">@(new string('★', 5 - r.Stars))</span></span><small>@r.SentAt.ToString("dd/MM/yyyy")</small></div>
+                    @if (!string.IsNullOrWhiteSpace(r.Content)) { <p>@r.Content</p> }
+                    @if (!string.IsNullOrWhiteSpace(r.Reply)) { <div class="store-reply"><strong>SPORTSHOP trả lời</strong><p>@r.Reply</p></div> }
+                </div>
+            }
+        </div>
+    }
 
     @if (related.Count > 0)
     {

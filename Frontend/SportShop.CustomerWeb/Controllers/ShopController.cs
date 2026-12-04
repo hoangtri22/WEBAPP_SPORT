@@ -19,13 +19,14 @@ public class ShopController(DbStatus db, ShopStore shop) : Controller
         return View(shop.Search(query));
     }
 
-    // Chi tiết sản phẩm: lấy sản phẩm và biến thể qua ShopStore.Product(id), kèm tối đa 4 sản phẩm cùng loại.
+    // Chi tiết sản phẩm: lấy sản phẩm và biến thể qua ShopStore.Product(id), đánh giá qua ShopStore.Reviews(), kèm tối đa 4 sản phẩm cùng loại.
     public IActionResult Detail(int id)
     {
         if (!db.IsConnected) return View("NoDb");
         var p = shop.Product(id);
         if (p == null) return NotFound();
         ViewBag.Related = shop.Products(null, null, "new", 40).Where(x => x.Category == p.Value.Product.Category && x.Id != id).Take(4).ToList();
+        ViewBag.Reviews = shop.Reviews(id);
         return View(p.Value);
     }
 

@@ -206,6 +206,16 @@ public class ShopData
             """, new { from, to = to.AddDays(1) })
             .Select(r => (S(r, "ten_ctkm"), I(r, "luot"), M(r, "giam"), M(r, "doanh_thu"))).ToList();
 
+    // Thông báo sai tên đăng nhập hoặc mật khẩu; AccountController.Login() dựa vào chuỗi này để đếm lần sai cho LoginThrottle.
+    public const string WrongLogin = "Sai tên đăng nhập hoặc mật khẩu.";
+
+    // Phiên quản trị còn hợp lệ: TAI_KHOAN.trang_thai = 'hoat_dong' và NHAN_VIEN.trang_thai = 'dang_lam'; Program.cs gọi mỗi yêu cầu để đẩy ra ngay khi bị khóa hoặc nghỉ việc, thay vì chờ cookie 8 giờ hết hạn.
+    public bool StaffStillActive(string username) =>
+        Query("""
+            SELECT 1 FROM TAI_KHOAN tk JOIN NHAN_VIEN nv ON nv.ma_tai_khoan = tk.ma_tai_khoan
+            WHERE tk.ten_dang_nhap = @username AND tk.trang_thai = 'hoat_dong' AND nv.trang_thai = 'dang_lam'
+            """, new { username }).Any();
+
     // Kiểm tra đăng nhập quản trị: tìm TAI_KHOAN theo tên đăng nhập/email (JOIN VAI_TRO, NHAN_VIEN), so mật khẩu; chỉ nhận tài khoản nhân viên đang hoạt động và đang làm.
     public LoginResult CheckLogin(string username, string password)
     {
@@ -220,11 +230,13 @@ public class ShopData
             """, new { u = username.Trim() }).FirstOrDefault();
 
         if (r == null || !SportShop.CustomerWeb.Services.PasswordStorage.Verify(S(r, "mat_khau"), password))
-            return LoginResult.Fail("Sai tên đăng nhập hoặc mật khẩu.");
+            return LoginResult.Fail(WrongLogin);
         if (S(r, "trang_thai") != "hoat_dong")
             return LoginResult.Fail("Tài khoản đã bị khóa hoặc đã xóa.");
         if (NI(r, "ma_nhan_vien") == null)
-            return LoginResult.Fail("Tài khoản khách hàng không được đăng nhập trang quản trị.");
+            return LoginResult.Fail(S(r, "ten_vai_tro") == "Khách hàng"
+                ? "Tài khoản khách hàng không được đăng nhập trang quản trị."
+                : "Tài khoản chưa có hồ sơ nhân viên. Vui lòng nhờ Quản lý thêm ở trang Quản lý nhân viên.");
         if (S(r, "nv_trang_thai") != "dang_lam")
             return LoginResult.Fail("Nhân viên đã nghỉ việc, không thể đăng nhập.");
 

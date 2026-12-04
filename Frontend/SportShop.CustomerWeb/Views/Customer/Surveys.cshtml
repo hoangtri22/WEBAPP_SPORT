@@ -8,6 +8,11 @@
     int doneCount = Model.Items.Count(s => s.Done);
 }
 
+@* Lý do máy chủ từ chối bài nộp (khảo sát đã làm, đã đóng, không gửi cho mình, thiếu câu bắt buộc). *@
+@if (!string.IsNullOrEmpty(Model.Error))
+{
+    <div class="form-alert" role="alert">@Model.Error</div>
+}
 @if (Model.JustDone)
 {
     <div class="card survey-thanks">

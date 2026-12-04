@@ -287,7 +287,7 @@ public class ShopCommands
         "customer" => SaveCustomer(c, tx, id, f),
         "group" => SaveGroup(c, tx, id, f),
         "care" => SaveCare(c, tx, f, me),
-        "employee" => SaveEmployee(c, tx, id, f),
+        "employee" => SaveEmployee(c, tx, id, f, me),
         "category" => SaveCategory(c, tx, id, f),
         "product" => SaveProduct(c, tx, id, f),
         "variant" => SaveVariant(c, tx, id, f),
@@ -301,7 +301,7 @@ public class ShopCommands
         _ => throw new UserError("Không hỗ trợ thao tác này."),
     });
 
-    // Thêm/sửa tài khoản trong TAI_KHOAN (kiểm tra tên đăng nhập, email, SĐT, mật khẩu; không cho khóa tài khoản đang đăng nhập).
+    // Thêm/sửa tài khoản trong TAI_KHOAN (kiểm tra tên đăng nhập, email, SĐT, mật khẩu; không cho khóa tài khoản đang đăng nhập); thêm mới tạo kèm hồ sơ NHAN_VIEN hoặc KHACH_HANG để tài khoản đăng nhập được ngay.
     string SaveAccount(MySqlConnection c, MySqlTransaction tx, int id, Form f, Ctx me)
     {
         string email = f.S("email"), phone = f.S("so_dien_thoai"), pw = f.S("mat_khau");
@@ -313,9 +313,17 @@ public class ShopCommands
             string u = f.S("ten_dang_nhap");
             if (!Regex.IsMatch(u, @"^[A-Za-z0-9._-]{3,50}$")) throw new UserError("Tên đăng nhập gồm 3–50 ký tự chữ, số, dấu chấm, gạch ngang hoặc gạch dưới (không dấu, không khoảng trắng).");
             if (pw.Length < 6) throw new UserError("Mật khẩu cần có ít nhất 6 ký tự.");
-            c.Execute("INSERT INTO TAI_KHOAN (ten_dang_nhap, email, so_dien_thoai, mat_khau, ma_vai_tro, trang_thai) VALUES (@u, @email, @phone, @pw, @role, 'hoat_dong')",
+            string roleName = c.ExecuteScalar<string>("SELECT ten_vai_tro FROM VAI_TRO WHERE ma_vai_tro=@role", new { role }, tx) ?? throw new UserError("Vai trò không hợp lệ.");
+            bool customer = roleName == "Khách hàng";
+            if (customer) CheckCustomerPhoneFree(c, tx, phone, 0);
+            int acc = c.ExecuteScalar<int>("INSERT INTO TAI_KHOAN (ten_dang_nhap, email, so_dien_thoai, mat_khau, ma_vai_tro, trang_thai) VALUES (@u, @email, @phone, @pw, @role, 'hoat_dong'); SELECT LAST_INSERT_ID();",
                 new { u, email, phone = phone.NullIfEmpty(), pw = SportShop.CustomerWeb.Services.PasswordStorage.Hash(pw), role }, tx);
-            return "Đã thêm tài khoản " + u + ".";
+            string name = u.Length > 30 ? u[..30] : u;
+            if (customer)
+                c.Execute("INSERT INTO KHACH_HANG (ma_tai_khoan, ho_lot, ten, so_dien_thoai) VALUES (@acc, '', @name, @phone)", new { acc, name, phone = phone.NullIfEmpty() }, tx);
+            else
+                c.Execute("INSERT INTO NHAN_VIEN (ma_tai_khoan, ho_lot, ten, luong_co_ban, trang_thai) VALUES (@acc, '', @name, 0, 'dang_lam')", new { acc, name }, tx);
+            return $"Đã thêm tài khoản {u} kèm hồ sơ {(customer ? "khách hàng" : "nhân viên")}; hãy cập nhật họ tên ở trang {(customer ? "Quản lý khách hàng" : "Quản lý nhân viên")}.";
         }
         string status = f.S("trang_thai");
         if (status is not ("hoat_dong" or "bi_khoa" or "da_xoa")) status = "hoat_dong";
@@ -339,7 +347,8 @@ public class ShopCommands
         string? gender = f.N("gioi_tinh"); var birth = f.Date("ngay_sinh");
         if (last.Length == 0 || first.Length == 0) throw new UserError("Vui lòng nhập họ lót và tên.");
         CheckPhone(phone, false);
-        if (birth > DateTime.Today) throw new UserError("Ngày sinh không hợp lệ.");
+        CheckBirth(birth);
+        CheckCustomerPhoneFree(c, tx, phone, id);
 
         if (id == 0)
         {
@@ -374,6 +383,21 @@ public class ShopCommands
         foreach (var s in f.Many("so_thich").Select(v => int.TryParse(v, out var n) ? n : 0).Where(n => n > 0).Distinct())
             c.Execute("INSERT INTO KHACH_HANG_SO_THICH (ma_khach_hang, ma_so_thich) VALUES (@id, @s)", new { id, s }, tx);
         return $"Đã lưu khách hàng {last} {first}.";
+    }
+
+    // Chặn SĐT mới đã thuộc khách khác còn hoạt động (KHACH_HANG.da_xoa = 0) để tránh hai hồ sơ trùng SĐT làm lệch tra cứu đơn và gộp đơn khi đăng ký; giữ nguyên SĐT cũ thì bỏ qua.
+    static void CheckCustomerPhoneFree(MySqlConnection c, MySqlTransaction tx, string phone, int id)
+    {
+        if (phone.Length == 0) return;
+        if (id > 0 && c.ExecuteScalar<string>("SELECT so_dien_thoai FROM KHACH_HANG WHERE ma_khach_hang=@id", new { id }, tx) == phone) return;
+        var other = c.QueryFirstOrDefault<string>("SELECT CONCAT(ho_lot, ' ', ten) FROM KHACH_HANG WHERE so_dien_thoai=@phone AND da_xoa=0 AND ma_khach_hang<>@id LIMIT 1", new { phone, id }, tx);
+        if (other != null) throw new UserError($"Số điện thoại {phone} đã thuộc khách hàng {other.Trim()}.");
+    }
+
+    // Chặn ngày sinh ở tương lai hoặc trước năm 1900.
+    static void CheckBirth(DateTime? birth)
+    {
+        if (birth > DateTime.Today || birth < new DateTime(1900, 1, 1)) throw new UserError("Ngày sinh không hợp lệ (từ năm 1900 đến hôm nay).");
     }
 
     // Cập nhật email, SĐT trong TAI_KHOAN (kiểm tra trùng email) và địa chỉ mặc định trong SO_DIA_CHI. Gọi từ SaveCustomer().
@@ -461,12 +485,13 @@ public class ShopCommands
         return "Đã thêm ghi chú chăm sóc.";
     }
 
-    // Thêm nhân viên (tạo TAI_KHOAN + NHAN_VIEN) hoặc sửa thông tin, trạng thái trong NHAN_VIEN.
-    string SaveEmployee(MySqlConnection c, MySqlTransaction tx, int id, Form f)
+    // Thêm nhân viên (tạo TAI_KHOAN + NHAN_VIEN) hoặc sửa thông tin, trạng thái trong NHAN_VIEN; không cho Quản lý tự chuyển mình sang nghi_viec để tránh tự khóa khỏi trang quản trị.
+    string SaveEmployee(MySqlConnection c, MySqlTransaction tx, int id, Form f, Ctx me)
     {
         string last = f.S("ho_lot"), first = f.S("ten");
         if (last.Length == 0 || first.Length == 0) throw new UserError("Vui lòng nhập họ lót và tên.");
         var birth = f.Date("ngay_sinh"); decimal salary = f.D("luong_co_ban");
+        CheckBirth(birth);
         if (salary < 0) throw new UserError("Lương cơ bản không được âm.");
         var p = new { last, first, gender = f.N("gioi_tinh"), birth, position = f.N("chuc_vu"), salary, id };
         if (id == 0)
@@ -487,6 +512,7 @@ public class ShopCommands
             return $"Đã thêm nhân viên {last} {first} kèm tài khoản {u}.";
         }
         string status = f.S("trang_thai") == "nghi_viec" ? "nghi_viec" : "dang_lam";
+        if (status == "nghi_viec" && id == me.EmployeeId) throw new UserError("Không thể chuyển chính mình sang trạng thái Nghỉ việc.");
         c.Execute("UPDATE NHAN_VIEN SET ho_lot=@last, ten=@first, gioi_tinh=@gender, ngay_sinh=@birth, luong_co_ban=@salary, chuc_vu=@position, trang_thai=@status WHERE ma_nhan_vien=@id",
             new { p.last, p.first, p.gender, p.birth, p.salary, p.position, status, id }, tx);
         return $"Đã cập nhật nhân viên {last} {first}.";
@@ -575,12 +601,14 @@ public class ShopCommands
         return $"Đã lưu nhà cung cấp \"{name}\".";
     }
 
-    // Lập phiếu nhập: ghi PHIEU_NHAP_HANG, CHI_TIET_PHIEU_NHAP_HANG, cộng tồn kho và cập nhật giá vốn BIEN_THE_SP (tự tạo biến thể cho sản phẩm chưa có); phiếu đã lập không sửa được.
+    // Lập phiếu nhập từ nhà cung cấp đang hop_tac: ghi PHIEU_NHAP_HANG, CHI_TIET_PHIEU_NHAP_HANG, cộng tồn kho và cập nhật giá vốn BIEN_THE_SP (tự tạo biến thể cho sản phẩm chưa có); phiếu đã lập không sửa được.
     string SaveImport(MySqlConnection c, MySqlTransaction tx, int id, Form f, Ctx me)
     {
         if (id != 0) throw new UserError("Phiếu nhập đã cập nhật tồn kho nên không sửa được.");
         int supplier = f.I("ma_ncc"); var date = f.Date("ngay_nhap") ?? DateTime.Now;
         if (supplier == 0) throw new UserError("Vui lòng chọn nhà cung cấp.");
+        if (c.ExecuteScalar<string?>("SELECT trang_thai FROM NHA_CUNG_CAP WHERE ma_ncc=@supplier", new { supplier }, tx) != "hop_tac")
+            throw new UserError("Nhà cung cấp đã ngừng hợp tác hoặc không tồn tại, vui lòng chọn nhà cung cấp khác.");
 
         var v = f.All("dong_bien_the"); var q = f.All("dong_so_luong"); var pr = f.All("dong_don_gia"); var sell = f.All("dong_gia_ban");
         var lines = new Dictionary<int, (int Qty, decimal Price)>();
@@ -655,7 +683,7 @@ public class ShopCommands
         if (paid == "chua_thanh_toan" && status == "da_giao") throw new UserError("Đơn chưa thanh toán chưa chuyển được sang \"Đã giao\". Chọn \"Đã thanh toán\" nếu khách đã trả tiền.");
         if (!walkIn && customer == 0) throw new UserError("Vui lòng chọn khách hàng.");
         if (name.Length == 0 || phone.Length == 0 || addr.Length == 0) throw new UserError("Vui lòng nhập đủ thông tin người nhận.");
-        if (walkIn) CheckPhone(phone, true);
+        CheckPhone(phone, true);
         if (pay == 0) throw new UserError("Vui lòng chọn phương thức thanh toán.");
         if (ship < 0) throw new UserError("Phí vận chuyển không được âm.");
 
@@ -832,7 +860,7 @@ public class ShopCommands
         return $"Đã tạo đơn hàng DH{order:D5}, tổng thanh toán {total:N0}đ." + extra;
     }
 
-    // Cập nhật trạng thái đơn / thanh toán / vận chuyển: hủy đơn thì hoàn tồn kho và hoàn tiền (RefundInvoice()); đơn đã giao và đã thanh toán thì lập hóa đơn qua CreateInvoice().
+    // Cập nhật trạng thái đơn / thanh toán / vận chuyển: hủy đơn (cần lý do) thì hoàn tồn kho, lượt voucher, đơn đã trả tiền thì hoàn tiền qua RefundInvoice(); đơn đã giao và đã thanh toán thì lập hóa đơn qua CreateInvoice().
     string UpdateOrder(MySqlConnection c, MySqlTransaction tx, int id, Form f)
     {
         // Đọc mã khách ngoài transaction để lúc chờ khóa khách không tạo snapshot cũ cho truy vấn hóa đơn / điểm.
@@ -850,7 +878,7 @@ public class ShopCommands
         if (oldStatus == "da_huy") throw new UserError("Đơn hàng đã hủy, không thể thay đổi trạng thái.");
         if (oldStatus == "da_giao") throw new UserError("Đơn hàng đã giao, không thể thay đổi trạng thái.");
         if (oldPay == "da_thanh_toan" && pay == "chua_thanh_toan") throw new UserError("Đơn đã thanh toán và lập hóa đơn, không chuyển lại \"Chưa thanh toán\".");
-        if (pay == "chua_thanh_toan" && status is "da_giao" or "da_huy") throw new UserError("Đơn chưa thanh toán chưa chuyển được sang \"Đã giao\" hoặc \"Đã hủy\". Vui lòng chuyển sang \"Đã thanh toán\" trước.");
+        if (pay == "chua_thanh_toan" && status == "da_giao") throw new UserError("Đơn chưa thanh toán chưa chuyển được sang \"Đã giao\". Vui lòng chuyển sang \"Đã thanh toán\" trước.");
 
         string msg = "Đã cập nhật đơn hàng.";
         if (status == "da_huy")
@@ -863,7 +891,8 @@ public class ShopCommands
             msg = "Đã hủy đơn hàng và hoàn lại tồn kho.";
             decimal refunded = RefundInvoice(c, tx, id);
             if (refunded == 0 && oldPay == "da_thanh_toan") refunded = c.ExecuteScalar<decimal>("SELECT tong_thanh_toan FROM DON_HANG WHERE ma_don_hang=@id", new { id }, tx);
-            if (refunded > 0) { pay = "chua_thanh_toan"; msg = $"Đã hủy đơn hàng, hoàn lại tồn kho và hoàn {refunded:N0}đ cho khách (không tính vào doanh thu và tổng chi tiêu)."; }
+            pay = "chua_thanh_toan";
+            if (refunded > 0) { msg = $"Đã hủy đơn hàng, hoàn lại tồn kho và hoàn {refunded:N0}đ cho khách (không tính vào doanh thu và tổng chi tiêu)."; }
         }
         c.Execute("UPDATE DON_HANG SET trang_thai_don_hang=@status, ly_do_huy=@reason, trang_thai_thanh_toan=@pay WHERE ma_don_hang=@id",
             new { status, reason = status == "da_huy" ? reason : null, pay, id }, tx);
@@ -1372,7 +1401,7 @@ public class ShopCommands
     });
 
 
-    // Nhập sản phẩm từ file .xlsx (cùng mẫu nút "Xuất Excel", cột A–I): thêm SAN_PHAM theo tên, thêm hoặc cập nhật BIEN_THE_SP theo kích cỡ + màu; có dòng lỗi thì không ghi gì và báo các dòng đó.
+    // Nhập sản phẩm từ file .xlsx (cùng mẫu nút "Xuất Excel", cột A–I): thêm SAN_PHAM theo tên, thêm hoặc cập nhật BIEN_THE_SP theo kích cỡ + màu, ô Giá vốn / Tồn kho trống thì giữ số cũ; có dòng lỗi thì không ghi gì và báo các dòng đó.
     public Result ImportProducts(Stream file) => Run((c, tx) =>
     {
         ClosedXML.Excel.IXLWorksheet sheet;
@@ -1426,7 +1455,8 @@ public class ShopCommands
             if (!hasVariant) continue;
             if (variants.TryGetValue((productId, size.ToLowerInvariant(), color.ToLowerInvariant()), out int variantId))
             {
-                c.Execute("UPDATE BIEN_THE_SP SET gia_ban=@price, gia_von=@cost, so_luong_ton=@stock WHERE ma_bien_the=@variantId", new { price, cost, stock, variantId }, tx);
+                c.Execute("UPDATE BIEN_THE_SP SET gia_ban=@price, gia_von=COALESCE(@cost, gia_von), so_luong_ton=COALESCE(@stock, so_luong_ton) WHERE ma_bien_the=@variantId",
+                    new { price, cost = costText == "" ? (decimal?)null : cost, stock = stockText == "" ? (int?)null : stock, variantId }, tx);
                 updatedVariants++;
             }
             else

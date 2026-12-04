@@ -12,6 +12,13 @@ document.querySelectorAll('.brand-mark').forEach(function (logo) {
         if (window.innerWidth > 900 && document.body.classList.contains('collapsed')) document.body.classList.remove('collapsed');
     });
 });
+// Màn 901–1100px (laptop zoom 125–150%, tablet ngang) tự thu sidebar thành thanh biểu tượng để bảng đủ chỗ cho cột Thao tác; người dùng bấm nút menu mở lại thì giữ lựa chọn đó.
+(function () {
+    var mid = window.matchMedia('(min-width: 901px) and (max-width: 1100px)');
+    function fit() { if (mid.matches) document.body.classList.add('collapsed'); }
+    fit();
+    mid.addEventListener('change', function (e) { if (e.matches) fit(); else document.body.classList.remove('collapsed'); });
+})();
 // Bấm ngoài menu thì đóng ngăn menu.
 document.addEventListener('click', function (e) {
     if (document.body.classList.contains('nav-open') && !e.target.closest('.sidebar') && !e.target.closest('.js-nav-toggle'))

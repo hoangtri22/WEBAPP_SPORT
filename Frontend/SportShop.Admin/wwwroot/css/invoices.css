@@ -29,14 +29,12 @@ body.peek-open:has(.invoice-workspace) .content { padding-right: calc(min(640px,
 .invoice-workspace .md-list .tbl td,
 .invoice-detail .invoice-lines th,
 .invoice-detail .invoice-lines td {
-    padding: 16px 20px;
-    line-height: 1.6;
+    padding: 8px 14px;
+    line-height: 1.45;
     font-size: 14px;
     letter-spacing: normal;
     vertical-align: middle;
 }
-.invoice-workspace .md-list .tbl th,
-.invoice-detail .invoice-lines th { text-transform: none; }
 .invoice-workspace .md-list .tbl td { white-space: nowrap; }
 .invoice-workspace .md-list .tbl td:nth-child(5) {
     white-space: normal;
@@ -101,7 +99,7 @@ body.peek-open:has(.invoice-workspace) .content { padding-right: calc(min(640px,
 body.peek-open .invoice-workspace .md-list .tbl { min-width: 0; width: 100%; table-layout: auto; }
 body.peek-open .invoice-workspace .md-list .tbl th:nth-child(n) { width: auto; }
 body.peek-open .invoice-workspace .md-list .tbl th,
-body.peek-open .invoice-workspace .md-list .tbl td { padding: 12px 3px; font-size: 12px; line-height: 1.4; }
+body.peek-open .invoice-workspace .md-list .tbl td { padding: 8px 3px; font-size: 12px; line-height: 1.4; }
 body.peek-open .invoice-workspace .md-list .tbl th { font-size: 11px; line-height: 1.3; }
 body.peek-open .invoice-workspace .md-list .tbl th:first-child,
 body.peek-open .invoice-workspace .md-list .tbl td:first-child { padding-left: 10px; }
@@ -116,12 +114,12 @@ body.peek-open .invoice-workspace .md-list .tbl td:nth-child(5) .pill i { displa
 body:not(.peek-open) .invoice-workspace .md-list .tbl { min-width: 0; width: 100%; table-layout: auto; }
 body:not(.peek-open) .invoice-workspace .md-list .tbl th:nth-child(n) { width: auto; }
 body:not(.peek-open) .invoice-workspace .md-list .tbl th,
-body:not(.peek-open) .invoice-workspace .md-list .tbl td { padding: 14px 8px; font-size: 13.5px; line-height: 1.45; }
-body:not(.peek-open) .invoice-workspace .md-list .tbl th { font-size: 12.5px; }
+body:not(.peek-open) .invoice-workspace .md-list .tbl td { padding: 8px 8px; font-size: 13.5px; line-height: 1.45; }
+body:not(.peek-open) .invoice-workspace .md-list .tbl th { font-size: 12px; }
 body:not(.peek-open) .invoice-workspace .md-list .tbl th:first-child,
-body:not(.peek-open) .invoice-workspace .md-list .tbl td:first-child { padding-left: 18px; }
+body:not(.peek-open) .invoice-workspace .md-list .tbl td:first-child { padding-left: 24px; }
 body:not(.peek-open) .invoice-workspace .md-list .tbl th:last-child,
-body:not(.peek-open) .invoice-workspace .md-list .tbl td:last-child { padding-right: 18px; }
+body:not(.peek-open) .invoice-workspace .md-list .tbl td:last-child { padding-right: 24px; }
 body:not(.peek-open) .invoice-workspace .md-list .tbl td:nth-child(3) { white-space: normal; }
 body:not(.peek-open) .invoice-workspace .md-list .tbl td:nth-child(5) { min-width: 112px; overflow-wrap: normal; }
 body:not(.peek-open) .invoice-workspace .md-list .tbl td:nth-child(5) .pill { padding: 4px 10px; font-size: 12px; border-radius: 12px; }

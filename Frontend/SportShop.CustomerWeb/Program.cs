@@ -51,6 +51,9 @@ if (!app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
+// Lỗi 4xx/5xx không có nội dung (URL sai, NotFound()) thì chạy lại Home/StatusPage để hiện trang báo lỗi có đường quay lại, thay vì trang trắng của trình duyệt.
+app.UseStatusCodePagesWithReExecute("/Home/StatusPage", "?code={0}");
+
 var imagesDir = Path.GetFullPath(Path.Combine(app.Environment.ContentRootPath, app.Configuration["Paths:Images"] ?? "../../Backend/Images"));
 if (Directory.Exists(imagesDir))
     app.UseStaticFiles(new StaticFileOptions { FileProvider = new PhysicalFileProvider(imagesDir), RequestPath = "/images" });

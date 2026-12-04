@@ -28,7 +28,7 @@ public record ShopVariant(int Id, string? Size, string? Color, decimal Price, in
 
 // Một dòng giỏ hàng đã đọc giá và tồn kho.
 public record CartLine(int VariantId, int ProductId, string Name, string? Size, string? Color, string? Image, decimal Price, int Qty, int Stock,
-    decimal? OriginalPrice = null, decimal SalePercent = 0)
+    decimal? OriginalPrice = null, decimal SalePercent = 0, bool OnSale = true)
 {
     public decimal Amount => Price * Qty;
     public string Label => string.Join(" / ", new[] { Size, Color }.Where(s => !string.IsNullOrWhiteSpace(s)));
@@ -127,3 +127,6 @@ public static class Fmt
     // Định dạng giờ và ngày.
     public static string Stamp(DateTime d) => d.ToString("HH:mm, dd/MM/yyyy", Vi);
 }
+
+// Một đánh giá công khai của sản phẩm (tên khách, số sao, nội dung, ngày gửi, trả lời của cửa hàng) cho trang chi tiết.
+public record ProductReview(string Customer, int Stars, string Content, DateTime SentAt, string? Reply);

@@ -1,0 +1,18 @@
+@{
+    int code = ViewBag.Code as int? ?? 404;
+    bool notFound = code == 404;
+    bool loggedIn = User.Identity?.IsAuthenticated == true;
+    ViewData["Title"] = notFound ? "Không tìm thấy trang" : "Có lỗi xảy ra";
+}
+<div class="card pad status-page">
+    <h1>@(notFound ? "Không tìm thấy trang (404)" : $"Có lỗi xảy ra (mã {code})")</h1>
+    <p>@(notFound ? "Trang hoặc dữ liệu bạn mở không tồn tại, đã bị xóa hoặc đường dẫn bị sai." : "Yêu cầu chưa thực hiện được. Vui lòng thử lại sau.")</p>
+    @if (loggedIn)
+    {
+        <a class="btn-primary" asp-controller="Home" asp-action="Index">Về trang Tổng quan</a>
+    }
+    else
+    {
+        <a class="btn-primary" asp-controller="Account" asp-action="Login">Về trang đăng nhập</a>
+    }
+</div>

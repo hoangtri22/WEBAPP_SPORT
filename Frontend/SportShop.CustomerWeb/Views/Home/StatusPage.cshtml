@@ -1,0 +1,14 @@
+@{
+    int code = ViewBag.Code as int? ?? 404;
+    bool notFound = code == 404;
+    ViewData["Title"] = notFound ? "Không tìm thấy trang" : "Có lỗi xảy ra";
+}
+<section class="shop-page">
+    <div class="shop-empty">
+        @Icons.Svg("alert-circle", 40)
+        <h1>@(notFound ? "Không tìm thấy trang" : $"Có lỗi xảy ra (mã {code})")</h1>
+        <p>@(notFound ? "Trang hoặc sản phẩm bạn tìm không tồn tại, đã ngừng bán hoặc đường dẫn bị sai." : "Yêu cầu chưa thực hiện được. Vui lòng thử lại sau.")</p>
+        <a class="btn btn-primary" asp-controller="Shop" asp-action="Index">Xem sản phẩm</a>
+        <a class="btn btn-secondary" asp-controller="Home" asp-action="Index">Về trang chủ</a>
+    </div>
+</section>

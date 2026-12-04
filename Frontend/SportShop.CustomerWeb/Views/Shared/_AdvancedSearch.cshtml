@@ -8,6 +8,7 @@
     <summary>@Icons.Svg("search", 17) Tìm kiếm nâng cao</summary>
     <form method="get" asp-controller="Shop" asp-action="Index" class="adv-form">
         <label class="adv-wide"><span>Từ khóa</span><span class="adv-keyword"><partial name="_SearchInput" model="keywordBox" /></span></label>
+        <label class="adv-wide adv-not"><input type="checkbox" name="anyq" value="true" checked="@q.AnyWord" /> Chỉ cần có một trong các từ khóa (HOẶC), bỏ chọn thì phải có đủ các từ (VÀ)</label>
         <label class="adv-wide"><span>Không chứa từ khóa</span><input name="nq" maxlength="100" value="@q.NotKeyword" placeholder="Từ cần loại trừ..." autocomplete="off" /></label>
         <div class="adv-field">
             <div class="adv-head"><label for="advCat">Loại sản phẩm</label><label class="adv-not"><input type="checkbox" name="ncat" value="true" checked="@q.NotCategory" /> Không</label></div>

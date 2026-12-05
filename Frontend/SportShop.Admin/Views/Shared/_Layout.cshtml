@@ -13,23 +13,27 @@
     var nameParts = fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
     string initials = nameParts.Length == 0 ? "?" : (nameParts[^1][..1] + (nameParts.Length > 1 ? nameParts[0][..1] : "")).ToUpper();
 
-    (string key, string text, string controller, string action, string icon)[] items =
+    // Menu trái chia nhóm (null = không có tiêu đề nhóm); title giữ tên đầy đủ của trang.
+    (string? group, string key, string text, string title, string controller, string action, string icon)[] items =
     [
-        ("home", "Tổng quan", "Home", "Index", "layout-dashboard"),
-        ("account", "Tài khoản & Phân quyền", "Account", "Index", "shield-check"),
-        ("employees", "Quản lý nhân viên", "Employees", "Index", "user"),
-        ("customers", "Quản lý khách hàng", "Customers", "Index", "users"),
-        ("categories", "Quản lý loại sản phẩm", "Products", "Categories", "boxes"),
-        ("products", "Quản lý sản phẩm", "Products", "Index", "package"),
-        ("suppliers", "Quản lý nhà cung cấp", "Suppliers", "Index", "store"),
-        ("imports", "Quản lý nhập hàng", "Imports", "Index", "layers"),
-        ("promotions", "Khuyến mãi & Marketing", "Promotions", "Index", "badge-percent"),
-        ("orders", "Quản lý đơn đặt hàng và giao hàng", "Orders", "Index", "shopping-cart"),
-        ("invoices", "Quản lý hóa đơn", "Orders", "Invoices", "file-text"),
-        ("feedback", "Phản hồi khách hàng", "Feedback", "Index", "message-square"),
-        ("surveys", "Khảo sát", "Feedback", "Surveys", "clipboard-list"),
-        ("stats", "Thống kê doanh thu", "Stats", "Index", "trending-up"),
+        (null, "home", "Tổng quan", "Tổng quan", "Home", "Index", "layout-dashboard"),
+        ("Bán hàng", "orders", "Đơn hàng & giao hàng", "Quản lý đơn đặt hàng và giao hàng", "Orders", "Index", "shopping-cart"),
+        ("Bán hàng", "invoices", "Hóa đơn", "Quản lý hóa đơn", "Orders", "Invoices", "file-text"),
+        ("Bán hàng", "promotions", "Khuyến mãi & Marketing", "Khuyến mãi & Marketing", "Promotions", "Index", "badge-percent"),
+        ("Kho hàng", "products", "Sản phẩm", "Quản lý sản phẩm", "Products", "Index", "package"),
+        ("Kho hàng", "categories", "Loại sản phẩm", "Quản lý loại sản phẩm", "Products", "Categories", "boxes"),
+        ("Kho hàng", "imports", "Nhập hàng", "Quản lý nhập hàng", "Imports", "Index", "layers"),
+        ("Kho hàng", "suppliers", "Nhà cung cấp", "Quản lý nhà cung cấp", "Suppliers", "Index", "store"),
+        ("Khách hàng", "customers", "Khách hàng", "Quản lý khách hàng", "Customers", "Index", "users"),
+        ("Khách hàng", "care", "Chăm sóc khách hàng", "Chăm sóc khách hàng", "Customers", "Care", "headphones"),
+        ("Khách hàng", "feedback", "Phản hồi khách hàng", "Phản hồi khách hàng", "Feedback", "Index", "message-square"),
+        ("Khách hàng", "surveys", "Khảo sát", "Khảo sát", "Feedback", "Surveys", "clipboard-list"),
+        ("Quản trị", "employees", "Nhân viên", "Quản lý nhân viên", "Employees", "Index", "user"),
+        ("Quản trị", "account", "Tài khoản & Phân quyền", "Tài khoản & Phân quyền", "Account", "Index", "shield-check"),
+        ("Quản trị", "stats", "Thống kê doanh thu", "Thống kê doanh thu", "Stats", "Index", "trending-up"),
     ];
+    var visible = items.Where(i => !(i.key == "employees" && role == "Nhân viên")).ToArray();
+    var current = visible.FirstOrDefault(i => i.key == menu);
 }
 <!DOCTYPE html>
 <html lang="vi">
@@ -52,27 +56,35 @@ else
 {
     <aside class="sidebar" id="sidebar">
         <div class="brand">
-            <button type="button" class="icon-btn js-nav-toggle" aria-label="Thu gọn / mở menu">@Icons.Svg("menu", 22)</button>
             <span class="brand-mark" title="Mở rộng menu">@Icons.Svg("activity", 24)</span>
             <span class="brand-name">SPORT<b>SHOP</b></span>
         </div>
         <nav class="nav">
-            @foreach (var it in items.Where(i => !(i.key == "employees" && role == "Nhân viên")))
+            @foreach (var grp in visible.GroupBy(i => i.group))
             {
-                <a class="nav-item @(menu == it.key ? "active" : "")" asp-controller="@it.controller" asp-action="@it.action" title="@it.text">
-                    @Icons.Svg(it.icon, 22)
-                    <span class="nav-text">@it.text</span>
-                    @if (it.key == "feedback" && unanswered > 0)
-                    {
-                        <span class="nav-badge">@unanswered</span>
-                    }
-                </a>
+                if (grp.Key != null)
+                {
+                    <div class="nav-grp">@grp.Key</div>
+                }
+                foreach (var it in grp)
+                {
+                    <a class="nav-item @(menu == it.key ? "active" : "")" asp-controller="@it.controller" asp-action="@it.action" title="@it.title">
+                        @Icons.Svg(it.icon, 22)
+                        <span class="nav-text">@it.text</span>
+                        @if (it.key == "feedback" && unanswered > 0)
+                        {
+                            <span class="nav-badge">@unanswered</span>
+                        }
+                    </a>
+                }
             }
         </nav>
-        <div class="help">
-            <span class="help-ico">@Icons.Svg("headphones", 22)</span>
-            <div><div class="help-title">Cần hỗ trợ?</div><div class="help-mail">support@sportshop.vn</div></div>
+        <div class="sb-me">
+            <span class="avatar">@initials</span>
+            <div class="user-info"><strong>@fullName</strong><small>@role · @empCode</small></div>
+            <a class="logout" asp-controller="Account" asp-action="Logout" title="Đăng xuất" aria-label="Đăng xuất">@Icons.Svg("log-out", 18)</a>
         </div>
+        <div class="help"><span class="help-title">Cần hỗ trợ?</span> <span class="help-mail">support@sportshop.vn</span></div>
     </aside>
     <script>
         // Menu trái giữ nguyên vị trí cuộn khi đổi trang (admin.js lưu lúc rời trang); mục đang chọn bị khuất thì cuộn vừa đủ để thấy.
@@ -88,15 +100,9 @@ else
 
     <div class="main">
         <header class="topbar">
-            <button type="button" class="icon-btn mobile-only js-nav-toggle" aria-label="Mở menu">@Icons.Svg("menu", 22)</button>
-            <div class="hello"><small>Chào mừng trở lại,</small><strong>@role @firstName</strong></div>
-            <div class="topbar-right">
-                <div class="user">
-                    <span class="avatar">@initials</span>
-                    <div class="user-info"><strong>@fullName</strong><small>@empCode</small></div>
-                </div>
-                <a class="btn-outline logout" asp-controller="Account" asp-action="Logout">@Icons.Svg("log-out", 18) <span>Đăng xuất</span></a>
-            </div>
+            <button type="button" class="icon-btn js-nav-toggle" aria-label="Thu gọn / mở menu">@Icons.Svg("menu", 20)</button>
+            <div class="crumb">@if (current.key != null) { if (current.group != null) { <span>@current.group / </span> } <b>@current.text</b> }</div>
+            <div class="topbar-right">Chào mừng trở lại, <b>@role @firstName</b></div>
         </header>
         <main class="content">
             @RenderBody()

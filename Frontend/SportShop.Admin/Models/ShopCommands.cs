@@ -105,6 +105,7 @@ public class ShopCommands
             "ctkm" => Q("SELECT ma_ctkm v, ten_ctkm l FROM CTKM ORDER BY ngay_bat_dau DESC", "v", "l", blank: true),
             "nhom" => [new Opt("", "Tất cả khách"), .. Q("SELECT ma_nhom_kh v, ten_nhom l FROM NHOM_KHACH_HANG ORDER BY ten_nhom", "v", "l")],
             "pttt" => Q("SELECT ma_phuong_thuc_thanh_toan v, ten_phuong_thuc_thanh_toan l FROM PHUONG_THUC_THANH_TOAN WHERE trang_thai = 'hoat_dong' ORDER BY 1", "v", "l"),
+            "khach_cs" => Q("SELECT ma_khach_hang v, CONCAT(ho_lot, ' ', ten, ' - ', IFNULL(so_dien_thoai, '')) l FROM KHACH_HANG WHERE da_xoa = 0 ORDER BY ten, ho_lot", "v", "l", blank: true),
             "khach" => [new Opt(WalkInCode, "Khách mua trực tiếp (chưa có tài khoản)", "||Mua tại cửa hàng"), .. Q("""
                 SELECT kh.ma_khach_hang v, CONCAT(kh.ho_lot, ' ', kh.ten, ' - ', IFNULL(kh.so_dien_thoai, '')) l,
                        CONCAT(kh.ho_lot, ' ', kh.ten, '|', IFNULL(kh.so_dien_thoai, ''), '|',
@@ -471,10 +472,11 @@ public class ShopCommands
         return $"Đã lưu nhóm \"{name}\" ({n} khách thuộc nhóm).";
     }
 
-    // Thêm ghi chú chăm sóc khách vào LICH_SU_CHAM_SOC (nhân viên đang đăng nhập, ngày hẹn liên hệ lại).
+    // Thêm ghi chú chăm sóc vào LICH_SU_CHAM_SOC (nhân viên đang đăng nhập, ngày hẹn liên hệ lại); khách lấy từ parent (trang chi tiết khách) hoặc ô ma_khach_hang (trang Chăm sóc khách hàng).
     string SaveCare(MySqlConnection c, MySqlTransaction tx, Form f, Ctx me)
     {
-        int customer = f.I("parent");
+        int customer = f.I("parent") > 0 ? f.I("parent") : f.I("ma_khach_hang");
+        if (customer <= 0) throw new UserError("Vui lòng chọn khách hàng.");
         string content = f.S("noi_dung");
         if (content.Length == 0) throw new UserError("Vui lòng nhập nội dung chăm sóc.");
         if (content.Length > 500) throw new UserError("Nội dung tối đa 500 ký tự.");

@@ -51,7 +51,7 @@ public class StatsController(ShopData db) : Controller
     static readonly (string Key, string Text)[] Kinds =
     [
         ("all", "Báo cáo tổng hợp"), ("range", "Theo khoảng ngày"), ("period", "Theo tháng / quý / năm"),
-        ("employee", "Theo nhân viên và năm"), ("customer", "Theo khách hàng"), ("product", "Theo sản phẩm và quý"),
+        ("employee", "Theo nhân viên và năm"), ("customer", "Theo khách hàng"), ("product", "Theo sản phẩm"),
     ];
 
     public static IReadOnlyList<(string Key, string Text)> KindList => Kinds;
@@ -128,7 +128,7 @@ public class StatsController(ShopData db) : Controller
         };
     }
 
-    // Dựng bảng, thẻ số liệu (so với kỳ liền trước) và Top 10 sản phẩm từ ShopData.InvoiceRows(), InvoiceLines(), ImportRows(); không chọn ngày thì lấy DefaultStart(). Tab Theo sản phẩm luôn xem trọn một năm (year, mặc định năm hiện hành). Dùng cho Index, Excel, PDF.
+    // Dựng bảng, thẻ số liệu (so với kỳ liền trước) và Top 10 sản phẩm từ ShopData.InvoiceRows(), InvoiceLines(), ImportRows(); không chọn ngày thì lấy DefaultStart(). Dùng cho Index, Excel, PDF.
     internal StatsVm Build(DateTime? from, DateTime? to, string? kind, string? group, string? top = null, int? year = null)
     {
         var all = db.InvoiceRows();
@@ -138,8 +138,6 @@ public class StatsController(ShopData db) : Controller
         var start = (from ?? DefaultStart(end, group)).Date;
         if (start > end) (start, end) = (end, start);
         int statYear = year is >= 2000 and <= 2100 ? year.Value : to?.Year ?? DateTime.Today.Year;
-        // Tab Theo sản phẩm: khoảng ngày là cả năm statYear để bảng có đủ Quý 1 – Quý 4.
-        if (kind == "product") { start = new DateTime(statYear, 1, 1); end = new DateTime(statYear, 12, 31); }
 
         var stop = end.AddDays(1);
         var inv = all.Where(i => i.Date >= start && i.Date < stop).ToList();
@@ -222,11 +220,11 @@ public class StatsController(ShopData db) : Controller
 
         if (kind == "product")
         {
-            // Top 10 sản phẩm doanh thu cả năm cao nhất, cột là Quý 1 – Quý 4 của năm và Tổng cả năm; dòng Tổng cộng chỉ cộng 10 sản phẩm này.
-            var full = Pivot("productq", "", "Sản phẩm", lines, l => l.Product, l => QuarterOf(l.Date), quarters, l => l.Amount);
+            // Top 10 sản phẩm doanh thu cao nhất trong khoảng, cột là các tháng / quý / năm (SlotOf) và cột tổng; dòng Tổng cộng chỉ cộng 10 sản phẩm này.
+            var full = Pivot("productq", "", "Sản phẩm", lines, l => l.Product, l => SlotOf(l.Date), slots, l => l.Amount);
             var top10 = full.Rows.Take(10).ToList();
-            var cols = full.Cols.Select((c, i) => i == full.Cols.Count - 1 ? new StatCol("Cả năm") : c).ToList();
-            tables.Add(new StatTable("productq", $"Top 10 sản phẩm theo quý năm {statYear}", "Sản phẩm", cols, top10,
+            var cols = full.Cols;
+            tables.Add(new StatTable("productq", $"Top 10 sản phẩm theo {unit}", "Sản phẩm", cols, top10,
                 Enumerable.Range(0, cols.Count).Select(i => top10.Sum(r => r.Values[i])).ToArray()));
         }
         else if (Want("product"))
@@ -322,7 +320,7 @@ public class StatsController(ShopData db) : Controller
                     new("Doanh thu sản phẩm", Fmt.Compact(rev), $"{lines.Select(l => l.Product).Distinct().Count()} sản phẩm đã bán"),
                     new("Số lượng bán", lines.Sum(l => l.Qty).ToString("N0"), "sản phẩm"),
                     lines.Count == 0 ? new("Sản phẩm dẫn đầu", "—", "Chưa bán sản phẩm nào") : new("Sản phẩm dẫn đầu", Fmt.Compact(lead.Sum), lead.Name, "up"),
-                    K("So với năm trước", old == 0 ? "—" : $"{(rev >= old ? "+" : "")}{((rev - old) / old * 100).ToString("0.#", vi)}%", ("Năm trước: " + Fmt.Compact(old), old == 0 ? "" : rev >= old ? "up" : "down")),
+                    K("So với kỳ trước", old == 0 ? "—" : $"{(rev >= old ? "+" : "")}{((rev - old) / old * 100).ToString("0.#", vi)}%", ("Kỳ trước: " + Fmt.Compact(old), old == 0 ? "" : rev >= old ? "up" : "down")),
                 ];
             }
             default:

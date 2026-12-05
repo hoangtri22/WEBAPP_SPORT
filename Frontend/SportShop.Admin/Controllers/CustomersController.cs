@@ -66,6 +66,37 @@ public class CustomersController(ShopData db) : Controller
         });
     }
 
+    // Chăm sóc khách hàng (mục menu riêng): lịch hẹn liên hệ lại và toàn bộ ghi chú LICH_SU_CHAM_SOC lấy từ ShopData.CareNotes; bấm dòng mở chi tiết khách, nút "Thêm ghi chú" chọn khách ngay trong form.
+    public IActionResult Care()
+    {
+        ViewBag.Menu = "care";
+        var today = DateTime.Today;
+        // Nhãn tình trạng của một lịch hẹn so với hôm nay.
+        string Due(DateTime d) => d.Date < today ? "[r]Quá hẹn" : d.Date == today ? "[o]Hôm nay" : "[b]Sắp tới";
+        var follow = db.CareNotes.Where(n => n.FollowUp != null).OrderBy(n => n.FollowUp).Select(n =>
+        {
+            var c = db.Customer(n.CustomerId);
+            return new Row([Fmt.Date(n.FollowUp!.Value), c.FullName, c.Phone, Fmt.Channel(n.Channel), n.Content, db.Employee(n.EmployeeId).FirstName, Due(n.FollowUp.Value)],
+                Url.Action(nameof(Detail), new { id = c.Id }), c.Id);
+        }).ToList();
+        var notes = db.CareNotes.OrderByDescending(n => n.Date).Select(n =>
+        {
+            var c = db.Customer(n.CustomerId);
+            return new Row([Fmt.DateTimeDot(n.Date), c.FullName, c.Phone, Fmt.Channel(n.Channel), n.Content, db.Employee(n.EmployeeId).FirstName, n.FollowUp.HasValue ? Fmt.Date(n.FollowUp.Value) : "-"],
+                Url.Action(nameof(Detail), new { id = c.Id }), c.Id);
+        }).ToList();
+        return View("~/Views/Shared/Table.cshtml", new TablePage
+        {
+            Title = "Chăm sóc khách hàng",
+            Subtitle = "Lịch hẹn liên hệ lại và lịch sử chăm sóc của nhân viên",
+            Sections =
+            [
+                new() { Heading = "Lịch hẹn liên hệ lại", Columns = ["Ngày hẹn", "Khách hàng", "Số điện thoại", "Hình thức", "Nội dung", "Nhân viên", "Tình trạng"], Rows = follow, PageSize = 10 },
+                new() { Heading = "Lịch sử chăm sóc", Columns = ["Thời điểm", "Khách hàng", "Số điện thoại", "Hình thức", "Nội dung", "Nhân viên", "Hẹn liên hệ lại"], Rows = notes, AddLabel = "Thêm ghi chú", Entity = "care" },
+            ]
+        });
+    }
+
     // Hồ sơ chi tiết một khách hàng (Views/Customers/Detail.cshtml) từ ShopData.Customers; chỉ Quản lý nhận mật khẩu gốc qua ShopData.CustomerPassword().
     public IActionResult Detail(int id)
     {

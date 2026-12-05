@@ -8,10 +8,13 @@ namespace SportShop.CustomerWeb.Controllers;
 // Trang chủ và trang lỗi của web khách.
 public class HomeController(DbStatus db, ShopStore shop, CustomerStore store) : Controller
 {
-    // Trang chủ cửa hàng: lấy danh mục (ShopStore.Categories()) và 8 sản phẩm nổi bật (CustomerStore.FeaturedProducts()), chưa kết nối CSDL thì dùng StoreData mẫu; truyền sang Home/Index.cshtml qua HomeVm.
+    // Trang chủ: danh mục (ShopStore.Categories()), 8 sản phẩm nổi bật (CustomerStore.FeaturedProducts()), chưa có CSDL thì dùng StoreData; ViewBag.CatImages là ảnh sản phẩm mã nhỏ nhất mỗi loại.
     public IActionResult Index()
     {
         bool live = db.IsConnected;
+        ViewBag.CatImages = live
+            ? shop.Products().Where(p => !string.IsNullOrEmpty(p.Image)).GroupBy(p => p.Category).ToDictionary(g => g.Key, g => g.MinBy(p => p.Id)!.Image!)
+            : new Dictionary<string, string>();
         return View(new HomeVm(live, live ? shop.Categories() : [], StoreData.Categories, live ? store.FeaturedProducts(8) : StoreData.Products));
     }
 

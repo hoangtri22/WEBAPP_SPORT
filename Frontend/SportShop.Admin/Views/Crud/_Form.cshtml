@@ -11,8 +11,8 @@
         _ => verb + " " + def.Title
     };
     string submit = def.Key == "survey_send" ? "Gửi khảo sát" : "Lưu";
-    // Trường có hiện ở chế độ đang mở (thêm hoặc sửa) không.
-    bool Visible(Field f) => f.Show == "both" || (creating ? f.Show == "create" : f.Show == "edit");
+    // Trường có hiện ở chế độ đang mở (thêm hoặc sửa) không; ghi chú chăm sóc mở từ trang chi tiết khách đã biết khách (Parent) nên ẩn ô chọn khách.
+    bool Visible(Field f) => (f.Show == "both" || (creating ? f.Show == "create" : f.Show == "edit")) && !(def.Key == "care" && f.Name == "ma_khach_hang" && Model.Parent > 0);
     string[] questionTypes = ["mot_lua_chon|Một lựa chọn", "nhieu_lua_chon|Nhiều lựa chọn", "thang_diem|Thang điểm", "van_ban|Văn bản"];
 }
 <form class="crud-form" method="post" data-entity="@def.Key" data-id="@Model.Id" data-mode="@Model.Mode" novalidate>

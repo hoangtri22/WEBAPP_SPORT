@@ -1,6 +1,4 @@
-/* Chỉ áp dụng cho danh sách và chi tiết trong Quản lý hóa đơn. */
 .invoice-workspace .md-list { min-width: 0; }
-/* Dùng cùng khung xem nhanh và thao tác đóng/mở với trang đơn hàng. */
 .peek:has(.invoice-detail) { width: min(640px, 45vw); padding: 20px; }
 body.peek-open:has(.invoice-workspace) .content { padding-right: calc(min(640px, 45vw) + 32px); }
 .peek .invoice-detail .grid2 { grid-template-columns: minmax(0, 1fr); }
@@ -95,7 +93,6 @@ body.peek-open:has(.invoice-workspace) .content { padding-right: calc(min(640px,
 .invoice-detail .sum > div { gap: 24px; padding: 8px 0; }
 .invoice-detail .sum > div > span:last-child { text-align: right; white-space: nowrap; }
 .invoice-detail .sum .total { color: var(--teal); padding-top: 16px; }
-/* Đã mở chi tiết: bảng thu gọn (chữ nhỏ hơn, ngày xuống hai dòng) để vẫn thấy đủ 7 cột trong phần còn lại bên trái. */
 body.peek-open .invoice-workspace .md-list .tbl { min-width: 0; width: 100%; table-layout: auto; }
 body.peek-open .invoice-workspace .md-list .tbl th:nth-child(n) { width: auto; }
 body.peek-open .invoice-workspace .md-list .tbl th,
@@ -110,7 +107,6 @@ body.peek-open .invoice-workspace .md-list .tbl td:nth-child(5) { overflow-wrap:
 body.peek-open .invoice-workspace .md-list .tbl td:nth-child(5) .pill { padding: 3px 6px; gap: 0; font-size: 10.5px; line-height: 1.3; border-radius: 10px; }
 body.peek-open .invoice-workspace .md-list .tbl td:nth-child(5) .pill i { display: none; }
 
-/* Chưa mở chi tiết: bảng co theo khung để thấy đủ 7 cột, không phải cuộn ngang. */
 body:not(.peek-open) .invoice-workspace .md-list .tbl { min-width: 0; width: 100%; table-layout: auto; }
 body:not(.peek-open) .invoice-workspace .md-list .tbl th:nth-child(n) { width: auto; }
 body:not(.peek-open) .invoice-workspace .md-list .tbl th,
@@ -124,7 +120,6 @@ body:not(.peek-open) .invoice-workspace .md-list .tbl td:nth-child(3) { white-sp
 body:not(.peek-open) .invoice-workspace .md-list .tbl td:nth-child(5) { min-width: 112px; overflow-wrap: normal; }
 body:not(.peek-open) .invoice-workspace .md-list .tbl td:nth-child(5) .pill { padding: 4px 10px; font-size: 12px; border-radius: 12px; }
 
-/* Chi tiết hóa đơn: "Chi tiết sản phẩm" lên đầu, rồi "Vận chuyển / Cập nhật trạng thái", "Thông tin đơn hàng" (khách hàng) xuống cuối. */
 .invoice-detail { display: flex; flex-direction: column; }
 .invoice-detail > .back { align-self: flex-start; }
 .invoice-detail > section.card { order: 1; margin-bottom: 20px; }

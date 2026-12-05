@@ -56,6 +56,7 @@ public static class CrudDefs
 
         new EntityDef("care", "ghi chú chăm sóc",
         [
+            new("ma_khach_hang", "Khách hàng", "select", true, "lookup:khach_cs", Wide: true),
             new("hinh_thuc", "Hình thức", "select", true, "goi_dien|Gọi điện;email|Email;tin_nhan|Tin nhắn;gap_truc_tiep|Gặp trực tiếp"),
             new("noi_dung", "Nội dung", "textarea", true, Wide: true),
             new("ngay_hen_lien_he_lai", "Hẹn liên hệ lại", "date"),

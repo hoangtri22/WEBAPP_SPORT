@@ -415,7 +415,7 @@ public class ShopStore(IConfiguration config, CartStore carts, CatalogCache cata
         catch (OrderError e) { return (0, e.Message); }
     }
 
-    // Mức giảm theo đơn còn dùng được cho khách: KM_THEO_DH JOIN CTKM, lọc còn hạn, còn lượt, đúng hạng và chưa vượt giới hạn mỗi khách; chương trình sinh nhật chỉ áp trong tháng sinh, chương trình khách mới chỉ áp khi chưa có đơn (như ApplyVoucher()); đang đặt hàng thì khóa dòng chương trình.
+    // Mức giảm theo đơn khách dùng được: KM_THEO_DH JOIN CTKM còn hạn, còn lượt, đúng hạng, chưa vượt giới hạn mỗi khách; sinh nhật chỉ trong tháng sinh, khách mới chỉ khi chưa có đơn; đang đặt hàng thì khóa dòng.
     List<OrderPromo> OrderPromos(MySqlConnection c, MySqlTransaction? tx, int customerId)
     {
         var member = c.Query("""
@@ -461,7 +461,7 @@ public class ShopStore(IConfiguration config, CartStore carts, CatalogCache cata
         return BestOf(OrderPromos(c, null, customerId), subtotal);
     }
 
-    // Gợi ý mua thêm ở giỏ hàng: tìm mức giảm gần nhất chưa đạt (cao hơn mức đang có), rồi chọn tối đa 4 sản phẩm còn hàng từ CatalogCache (tính giá sau giảm KM_THEO_SP), ưu tiên món rẻ nhất đủ bù phần thiếu; mỗi món kèm biến thể còn hàng rẻ nhất để nút Thêm vào giỏ thêm thẳng.
+    // Gợi ý mua thêm ở giỏ: tìm mức giảm gần nhất chưa đạt, chọn tối đa 4 sản phẩm còn hàng từ CatalogCache, ưu tiên món rẻ nhất đủ bù phần thiếu; kèm biến thể rẻ nhất để thêm thẳng vào giỏ.
     public CartUpsell? OrderUpsell(int customerId, List<CartLine> lines, decimal subtotal)
     {
         using var c = Open();

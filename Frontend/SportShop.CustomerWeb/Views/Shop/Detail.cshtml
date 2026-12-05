@@ -108,7 +108,7 @@
 
 @section Scripts {
     <script>
-        // Nút Quay lại: về đúng trang vừa xem (trang chủ, cửa hàng, trang chi tiết khác...) và cuộn tới thẻ của sản phẩm này (#sp + mã); không có trang trước thì về danh sách sản phẩm. Trang trước được nhớ trong sessionStorage theo mã sản phẩm để sau khi bấm Thêm vào giỏ (trang tải lại, trang trước lúc đó chính là trang chi tiết) nút vẫn quay về đúng chỗ khách đang lướt.
+        // Nút Quay lại: về trang vừa xem và cuộn tới thẻ sản phẩm (#sp + mã), không có thì về danh sách; trang trước lưu trong sessionStorage theo mã sản phẩm để vẫn đúng sau khi Thêm vào giỏ tải lại trang.
         (function () {
             var b = document.getElementById('backBtn'); if (!b) return;
             var key = 'detail-back-' + b.dataset.product;

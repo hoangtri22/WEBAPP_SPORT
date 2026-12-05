@@ -182,7 +182,7 @@ public class CartController(DbStatus db, ShopStore shop, GuestStore guests) : Co
         return RedirectToAction("Login", "Account");
     }
 
-    // Dữ liệu cho Checkout.cshtml: giảm giá qua ShopStore.PreviewVoucher() (không chọn mã thì BestOrderPromo()), mã dùng được và chưa dùng được qua PromoChoices(), phí ship qua ShippingFor(), phương thức qua PaymentMethods(); mới vào trang (pickBest) thì tự chọn mã giảm nhiều nhất nếu hơn mức giảm tự động.
+    // Dữ liệu cho Checkout.cshtml: giảm giá qua ShopStore.PreviewVoucher() hoặc BestOrderPromo(), mã qua PromoChoices(), phí ship qua ShippingFor(); mới vào trang (pickBest) thì tự chọn mã giảm nhiều nhất.
     CheckoutVm BuildCheckout(List<CartLine> lines, ReceiverInfo to, int payMethod, string? voucher, bool pickBest = false)
     {
         decimal subtotal = lines.Sum(l => l.Amount), discount = 0; string? voucherError = null;

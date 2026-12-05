@@ -41,10 +41,13 @@
         {
             string[] styles = ["running", "men", "women", "gear"], icons = ["zap", "user", "sparkles", "activity"];
             var categories = Model.Categories;
+            var catImages = ViewBag.CatImages as Dictionary<string, string> ?? [];
             for (int i = 0; i < categories.Count; i++)
             {
                 var c = categories[i];
-                <a class="shop-category @styles[i % styles.Length]" asp-controller="Shop" asp-action="Index" asp-route-cat="@c.Id">
+                string? img = catImages.GetValueOrDefault(c.Name);
+                <a class="shop-category @styles[i % styles.Length] @(img != null ? "has-img" : "")" asp-controller="Shop" asp-action="Index" asp-route-cat="@c.Id">
+                    @if (img != null) { <span class="cat-img"><img src="@img" alt="@c.Name" loading="lazy" /></span> }
                     @Icons.Svg(icons[i % icons.Length], 30)
                     <span><strong>@c.Name</strong><small>@c.Count sản phẩm</small></span>
                     <i>@Icons.Svg("chevron-right", 18)</i>

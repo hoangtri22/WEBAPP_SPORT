@@ -59,7 +59,7 @@ document.querySelectorAll('#productTabs button').forEach(function (b) {
     });
 });
 
-// Nút giỏ hàng trên thẻ sản phẩm (CartController.QuickAdd) gửi bằng fetch, nhận JSON { ok, message, count }, không tải lại trang: hiện khung thông báo (showCartNotice) và cập nhật số lượng trên biểu tượng giỏ. Lỗi mạng thì gửi biểu mẫu như bình thường. Nút "Thêm vào giỏ" ở trang chi tiết gửi biểu mẫu bình thường (tải lại trang, _Layout hiện cùng khung thông báo).
+// Nút giỏ trên thẻ sản phẩm gửi CartController.QuickAdd bằng fetch, nhận JSON { ok, message, count }: hiện showCartNotice và cập nhật số trên biểu tượng giỏ, không tải lại trang; lỗi mạng thì gửi biểu mẫu thường.
 document.addEventListener('submit', function (e) {
     var form = e.target;
     if (!form.classList || !form.classList.contains('quick-cart-form')) return;

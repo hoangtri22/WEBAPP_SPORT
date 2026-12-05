@@ -207,8 +207,8 @@ public class CustomerStore(IConfiguration config)
     }
 
 
-    // Sản phẩm nổi bật cho trang chủ (Views/Home/Index.cshtml): các sản phẩm mới nhất còn hàng từ SAN_PHAM, LOAI_SP, BIEN_THE_SP, kèm giá giảm KM_THEO_SP.
-    public List<StoreProduct> FeaturedProducts(int count)
+    // Sản phẩm nổi bật cho trang chủ (Views/Home/Index.cshtml): các sản phẩm mới nhất còn hàng từ SAN_PHAM, LOAI_SP, BIEN_THE_SP, kèm giá giảm KM_THEO_SP; truyền categoryId để lọc theo loại.
+    public List<StoreProduct> FeaturedProducts(int count, int? categoryId = null)
     {
         using var c = Open();
         var vi = new System.Globalization.CultureInfo("vi-VN");
@@ -223,11 +223,12 @@ public class CustomerStore(IConfiguration config)
             JOIN LOAI_SP l ON l.ma_loai = sp.ma_loai
             LEFT JOIN BIEN_THE_SP bt ON bt.ma_san_pham = sp.ma_san_pham AND bt.trang_thai = 'hien'
             WHERE sp.trang_thai = 'hien'
+              AND (@categoryId IS NULL OR sp.ma_loai = @categoryId)
             GROUP BY sp.ma_san_pham, sp.ten_san_pham, l.ten_loai
             HAVING IFNULL(SUM(bt.so_luong_ton), 0) > 0
             ORDER BY sp.ma_san_pham DESC
             LIMIT @count
-            """, new { count })
+            """, new { count, categoryId })
             .Select(p =>
             {
                 decimal pct = p.SalePct ?? 0m;

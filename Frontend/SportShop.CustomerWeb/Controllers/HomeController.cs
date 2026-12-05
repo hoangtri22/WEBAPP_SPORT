@@ -18,6 +18,14 @@ public class HomeController(DbStatus db, ShopStore shop, CustomerStore store) : 
         return View(new HomeVm(live, live ? shop.Categories() : [], StoreData.Categories, live ? store.FeaturedProducts(8) : StoreData.Products));
     }
 
+    // Lọc sản phẩm nổi bật theo danh mục cho các tab trên trang chủ (Views/Home/_FeaturedProducts.cshtml).
+    [HttpGet]
+    public IActionResult Featured(int? cat = null)
+    {
+        var items = db.IsConnected ? store.FeaturedProducts(8, cat) : StoreData.Products;
+        return PartialView("_FeaturedProducts", items);
+    }
+
     // Trang lỗi chung (Views/Shared/Error.cshtml).
     [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
     public IActionResult Error() => View(new ErrorViewModel { RequestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier });

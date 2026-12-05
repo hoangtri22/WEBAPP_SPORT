@@ -1,0 +1,31 @@
+@model List<StoreProduct>
+@if (Model.Count == 0)
+{
+    <p class="shop-empty-note" style="grid-column:1/-1;text-align:center;color:var(--muted);padding:32px 0;">Chưa có sản phẩm nổi bật trong danh mục này.</p>
+}
+else
+{
+    foreach (var p in Model)
+    {
+        <article class="shop-product-card" id="sp@(p.Id)">
+            <div class="shop-product-image">
+                <a class="image-link" asp-controller="Shop" asp-action="Detail" asp-route-id="@p.Id" aria-label="@p.Name"></a>
+                <img src="@p.Image" alt="@p.Name" loading="lazy" onerror="this.style.visibility='hidden'" />
+                @if (!string.IsNullOrEmpty(p.Badge)) { <span class="badge @(p.Badge == "Mới" ? "new" : "")">@p.Badge</span> }
+                <button type="button" class="heart" aria-label="Yêu thích">@Icons.Svg("heart", 18)</button>
+                <a class="quick-add has-cart" asp-controller="Shop" asp-action="Detail" asp-route-id="@p.Id">@Icons.Svg("shopping-bag", 16) Chọn mua</a>
+                <form method="post" class="quick-cart-form" asp-controller="Cart" asp-action="QuickAdd">
+                    <input type="hidden" name="productId" value="@p.Id" />
+                    <input type="hidden" name="back" value="/#sp@(p.Id)" />
+                    <button type="submit" class="quick-cart" aria-label="Thêm vào giỏ hàng">@Icons.Svg("shopping-cart", 18)</button>
+                </form>
+            </div>
+            <div class="shop-product-info">
+                <div><span>@p.Type</span><span class="rate">@Icons.Svg("star", 12, "star-fill") 4.9</span></div>
+                <h3><a asp-controller="Shop" asp-action="Detail" asp-route-id="@p.Id">@p.Name</a></h3>
+                <p><strong>@p.Price</strong>@if (!string.IsNullOrEmpty(p.OldPrice)) { <del>@p.OldPrice</del> }</p>
+                <div class="color-swatches"><i></i><i></i><i></i></div>
+            </div>
+        </article>
+    }
+}

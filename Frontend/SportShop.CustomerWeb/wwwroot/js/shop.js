@@ -48,16 +48,49 @@ document.addEventListener('click', function (e) {
     });
 })();
 
-// Nút yêu thích: chỉ đổi giao diện, chưa lưu dữ liệu.
-document.querySelectorAll('.heart').forEach(function (b) {
-    b.addEventListener('click', function () { b.classList.toggle('liked'); });
+// Nút yêu thích: chỉ đổi giao diện, chưa lưu dữ liệu (dùng delegation để hoạt động cả với thẻ tải động).
+document.addEventListener('click', function (e) {
+    var heart = e.target.closest('.heart');
+    if (heart) heart.classList.toggle('liked');
 });
-// Tab sản phẩm nổi bật: chỉ đổi nút đang chọn.
-document.querySelectorAll('#productTabs button').forEach(function (b) {
-    b.addEventListener('click', function () {
-        document.querySelectorAll('#productTabs button').forEach(function (x) { x.classList.toggle('active', x === b); });
+// Tab sản phẩm nổi bật: đổi nút đang chọn và lọc sản phẩm theo danh mục.
+(function () {
+    var tabs = document.getElementById('productTabs');
+    var grid = document.getElementById('featuredProducts');
+    if (!tabs || !grid) return;
+    var url = tabs.dataset.url;
+    var cache = { '': grid.innerHTML };
+    var reqId = 0;
+    tabs.querySelectorAll('button').forEach(function (b) {
+        b.addEventListener('click', function () {
+            tabs.querySelectorAll('button').forEach(function (x) { x.classList.toggle('active', x === b); });
+            var cat = b.dataset.cat || '';
+            if (document.body.dataset.db !== 'true') {
+                grid.querySelectorAll('.shop-product-card').forEach(function (card) {
+                    var typeEl = card.querySelector('.shop-product-info span');
+                    var typeText = typeEl ? typeEl.textContent.toLowerCase() : '';
+                    card.style.display = (!cat || typeText.indexOf(cat.toLowerCase()) !== -1) ? '' : 'none';
+                });
+                return;
+            }
+            if (!url) return;
+            if (Object.prototype.hasOwnProperty.call(cache, cat)) {
+                grid.innerHTML = cache[cat];
+                return;
+            }
+            var id = ++reqId;
+            grid.style.opacity = '0.55';
+            fetch(url + (cat ? '?cat=' + encodeURIComponent(cat) : ''), { headers: { 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
+                .then(function (r) { if (!r.ok) throw new Error('http'); return r.text(); })
+                .then(function (html) {
+                    cache[cat] = html;
+                    if (id === reqId) grid.innerHTML = html;
+                })
+                .catch(function () { showToast('Không tải được danh sách sản phẩm.'); })
+                .then(function () { if (id === reqId) grid.style.opacity = ''; });
+        });
     });
-});
+})();
 
 // Nút giỏ trên thẻ sản phẩm gửi CartController.QuickAdd bằng fetch, nhận JSON { ok, message, count }: hiện showCartNotice và cập nhật số trên biểu tượng giỏ, không tải lại trang; lỗi mạng thì gửi biểu mẫu thường.
 document.addEventListener('submit', function (e) {

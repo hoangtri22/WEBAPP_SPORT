@@ -53,7 +53,7 @@
     <div class="kpi">
         <small>Lợi nhuận</small>
         <div class="kpi-num">@Fmt.Compact(Model.Profit)</div>
-        <div class="kpi-sub muted">Doanh thu trừ giá vốn</div>
+        <div class="kpi-sub @(Model.ProfitDelta.Up ? "up" : "down")">@Model.ProfitDelta.Text</div>
     </div>
 </div>
 

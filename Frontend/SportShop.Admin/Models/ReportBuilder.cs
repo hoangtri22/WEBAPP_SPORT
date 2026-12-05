@@ -27,6 +27,7 @@ public class ReportsVm
     public decimal Average { get; init; }
     public Delta AverageDelta { get; init; } = new("", true);
     public decimal Profit { get; init; }
+    public Delta ProfitDelta { get; init; } = new("", true);
 
     public string LinePath { get; init; } = "";
     public string AreaPath { get; init; } = "";
@@ -130,6 +131,7 @@ public class ReportBuilder(ShopData db)
             Orders = cur.Count, OrdersDelta = Change(cur.Count, prev.Count),
             Average = avg, AverageDelta = Change(avg, prevAvg),
             Profit = cur.Sum(o => o.Revenue - o.Cost),
+            ProfitDelta = Change(cur.Sum(o => o.Revenue - o.Cost), prev.Sum(o => o.Revenue - o.Cost)),
             LinePath = SmoothPath(pts),
             AreaPath = SmoothPath(pts) + $" L{F(pts[^1].X)},{F(H - padB)} L{F(pts[0].X)},{F(H - padB)} Z",
             Dots = pts.Select((p, i) => (p.X, p.Y, $"{unit} {i + 1}: {buckets[i]:0.#} triệu")).ToList(),
@@ -174,7 +176,7 @@ public class ReportBuilder(ShopData db)
     static Delta Change(decimal cur, decimal prev)
     {
         if (prev == 0) return new("Chưa có dữ liệu kỳ trước", true);
-        var pct = (cur - prev) / prev * 100;
+        var pct = (cur - prev) / Math.Abs(prev) * 100;
         return new($"{(pct >= 0 ? "+" : "")}{Fmt.Pct(Math.Round(pct, 1))} so với kỳ trước", pct >= 0);
     }
 

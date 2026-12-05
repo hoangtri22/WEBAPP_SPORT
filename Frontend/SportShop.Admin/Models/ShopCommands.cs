@@ -317,6 +317,7 @@ public class ShopCommands
             string roleName = c.ExecuteScalar<string>("SELECT ten_vai_tro FROM VAI_TRO WHERE ma_vai_tro=@role", new { role }, tx) ?? throw new UserError("Vai trò không hợp lệ.");
             bool customer = roleName == "Khách hàng";
             if (customer) CheckCustomerPhoneFree(c, tx, phone, 0);
+            CheckAccountEmailFree(c, tx, email, 0);
             int acc = c.ExecuteScalar<int>("INSERT INTO TAI_KHOAN (ten_dang_nhap, email, so_dien_thoai, mat_khau, ma_vai_tro, trang_thai) VALUES (@u, @email, @phone, @pw, @role, 'hoat_dong'); SELECT LAST_INSERT_ID();",
                 new { u, email, phone = phone.NullIfEmpty(), pw = SportShop.CustomerWeb.Services.PasswordStorage.Hash(pw), role }, tx);
             string name = u.Length > 30 ? u[..30] : u;
@@ -335,6 +336,7 @@ public class ShopCommands
         bool toCustomer = c.ExecuteScalar<string>("SELECT ten_vai_tro FROM VAI_TRO WHERE ma_vai_tro=@role", new { role }, tx) == "Khách hàng";
         if (wasCustomer != toCustomer) throw new UserError(wasCustomer ? "Tài khoản khách hàng không chuyển được sang vai trò nhân viên hoặc quản lý." : "Tài khoản nhân viên hoặc quản lý chỉ chuyển giữa Nhân viên và Quản lý.");
         if (pw.Length > 0 && pw.Length < 6) throw new UserError("Mật khẩu mới cần có ít nhất 6 ký tự.");
+        CheckAccountEmailFree(c, tx, email, id);
         c.Execute("UPDATE TAI_KHOAN SET email=@email, so_dien_thoai=@phone, ma_vai_tro=@role, trang_thai=@status WHERE ma_tai_khoan=@id",
             new { email, phone = phone.NullIfEmpty(), role, status, id }, tx);
         if (pw.Length >= 6) c.Execute("UPDATE TAI_KHOAN SET mat_khau=@pw WHERE ma_tai_khoan=@id", new { pw = SportShop.CustomerWeb.Services.PasswordStorage.Hash(pw), id }, tx);
@@ -360,6 +362,7 @@ public class ShopCommands
             if (!Regex.IsMatch(u, @"^[A-Za-z0-9._-]{3,50}$")) throw new UserError("Tên đăng nhập gồm 3–50 ký tự chữ, số, dấu chấm, gạch ngang hoặc gạch dưới.");
             CheckEmail(email);
             if (pw.Length < 6) throw new UserError("Mật khẩu cần có ít nhất 6 ký tự.");
+            CheckAccountEmailFree(c, tx, email, 0);
             accountId = c.ExecuteScalar<int>("""
                 INSERT INTO TAI_KHOAN (ten_dang_nhap, email, so_dien_thoai, mat_khau, ma_vai_tro, trang_thai)
                 VALUES (@u, @email, @phone, @pw, (SELECT ma_vai_tro FROM VAI_TRO WHERE ten_vai_tro = 'Khách hàng'), 'hoat_dong');
@@ -399,6 +402,13 @@ public class ShopCommands
     static void CheckBirth(DateTime? birth)
     {
         if (birth > DateTime.Today || birth < new DateTime(1900, 1, 1)) throw new UserError("Ngày sinh không hợp lệ (từ năm 1900 đến hôm nay).");
+    }
+
+    // Báo đúng trường email bị trùng trước khi thêm hoặc sửa tài khoản.
+    static void CheckAccountEmailFree(MySqlConnection c, MySqlTransaction tx, string email, int accountId)
+    {
+        if (c.ExecuteScalar<int>("SELECT COUNT(*) FROM TAI_KHOAN WHERE email=@email AND ma_tai_khoan<>@accountId", new { email, accountId }, tx) > 0)
+            throw new UserError("Email đã được tài khoản khác sử dụng.");
     }
 
     // Cập nhật email, SĐT trong TAI_KHOAN (kiểm tra trùng email) và địa chỉ mặc định trong SO_DIA_CHI. Gọi từ SaveCustomer().
@@ -1352,6 +1362,14 @@ public class ShopCommands
                     var u = c.ExecuteScalar<string>("SELECT ten_dang_nhap FROM TAI_KHOAN WHERE ma_tai_khoan=@id AND trang_thai='da_xoa'", new { id }, tx)
                         ?? throw new UserError("Không tìm thấy tài khoản đã xóa.");
                     c.Execute("UPDATE TAI_KHOAN SET trang_thai='hoat_dong' WHERE ma_tai_khoan=@id", new { id }, tx);
+                    // Tài khoản nhân viên cũ có thể chưa có hồ sơ; bổ sung để đăng nhập được, giữ nguyên hồ sơ và trạng thái nghỉ việc nếu đã có.
+                    c.Execute("""
+                        INSERT INTO NHAN_VIEN (ma_tai_khoan, ho_lot, ten, luong_co_ban, trang_thai)
+                        SELECT tk.ma_tai_khoan, '', LEFT(tk.ten_dang_nhap, 30), 0, 'dang_lam'
+                        FROM TAI_KHOAN tk JOIN VAI_TRO vt ON vt.ma_vai_tro = tk.ma_vai_tro
+                        WHERE tk.ma_tai_khoan=@id AND vt.ten_vai_tro <> 'Khách hàng'
+                          AND NOT EXISTS (SELECT 1 FROM NHAN_VIEN nv WHERE nv.ma_tai_khoan=tk.ma_tai_khoan)
+                        """, new { id }, tx);
                     c.Execute("UPDATE KHACH_HANG SET da_xoa=0 WHERE ma_tai_khoan=@id", new { id }, tx);
                     return $"Đã khôi phục tài khoản \"{u}\".";
                 }

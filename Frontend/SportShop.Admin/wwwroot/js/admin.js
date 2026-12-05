@@ -1,23 +1,33 @@
 
-// Nút menu: màn hình hẹp thì mở ngăn menu, rộng thì thu gọn sidebar.
-document.querySelectorAll('.js-nav-toggle').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-        if (window.innerWidth <= 900) document.body.classList.toggle('nav-open');
-        else document.body.classList.toggle('collapsed');
-    });
-});
-// Bấm logo khi sidebar đang thu gọn thì mở lại.
-document.querySelectorAll('.brand-mark').forEach(function (logo) {
-    logo.addEventListener('click', function () {
-        if (window.innerWidth > 900 && document.body.classList.contains('collapsed')) document.body.classList.remove('collapsed');
-    });
-});
-// Màn 901–1100px (laptop zoom 125–150%, tablet ngang) tự thu sidebar thành thanh biểu tượng để bảng đủ chỗ cho cột Thao tác; người dùng bấm nút menu mở lại thì giữ lựa chọn đó.
+// Giữ lựa chọn thu gọn menu khi tải lại; mặc định thu gọn ở màn 901–1100px.
 (function () {
+    var key = 'sportshop-admin-nav-collapsed';
+    var preferred = null;
+    try { preferred = localStorage.getItem(key); } catch (e) { }
     var mid = window.matchMedia('(min-width: 901px) and (max-width: 1100px)');
-    function fit() { if (mid.matches) document.body.classList.add('collapsed'); }
+    function fit() {
+        document.body.classList.toggle('collapsed', window.innerWidth > 900 && (preferred === null ? mid.matches : preferred === 'true'));
+    }
+    function remember(collapsed) {
+        preferred = String(collapsed);
+        document.body.classList.toggle('collapsed', collapsed);
+        try { localStorage.setItem(key, preferred); } catch (e) { }
+    }
+    document.querySelectorAll('.js-nav-toggle').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            if (window.innerWidth <= 900) document.body.classList.toggle('nav-open');
+            else remember(!document.body.classList.contains('collapsed'));
+        });
+    });
+    // Bấm logo khi sidebar đang thu gọn thì mở lại và lưu lựa chọn.
+    document.querySelectorAll('.brand-mark').forEach(function (logo) {
+        logo.addEventListener('click', function () {
+            if (window.innerWidth > 900 && document.body.classList.contains('collapsed')) remember(false);
+        });
+    });
     fit();
-    mid.addEventListener('change', function (e) { if (e.matches) fit(); else document.body.classList.remove('collapsed'); });
+    mid.addEventListener('change', fit);
+    window.matchMedia('(max-width: 900px)').addEventListener('change', fit);
 })();
 // Bấm ngoài menu thì đóng ngăn menu.
 document.addEventListener('click', function (e) {

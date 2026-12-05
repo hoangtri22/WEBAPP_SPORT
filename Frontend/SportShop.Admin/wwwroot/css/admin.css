@@ -1404,3 +1404,6 @@ body.collapsed .sb-me a{margin:0}
 .nav-item,.nav-grp{flex-shrink:0}
 .topbar{gap:6px}.topbar .js-nav-toggle{margin-left:-8px}
 .card-title.row-between{gap:12px}.card-title.row-between>.btn-primary{flex-shrink:0}
+.sidebar{width:284px;flex-basis:284px;flex-shrink:0}
+.nav-item .nav-text{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+@media (min-width:761px){.content{padding-left:10px;padding-right:10px}.topbar{padding-left:10px;padding-right:10px}}

@@ -18,76 +18,70 @@
     }
     else
     {
-        <div class="campaign-list">
+        <div class="cp-list">
             @foreach (var c in Model)
             {
-                <article class="card campaign-box">
-                    <header class="campaign-head">
-                        <div>
-                            <div class="campaign-tags">
-                                @if (c.Products.Count > 0) { <span class="ctag ctag-sp">Giảm theo sản phẩm (@c.Products.Count)</span> }
-                                @if (c.Tiers.Count > 0) { <span class="ctag ctag-dh">Giảm theo mức hóa đơn (@c.Tiers.Count)</span> }
-                                @if (c.Vouchers.Count > 0) { <span class="ctag ctag-vc">Mã Voucher (@c.Vouchers.Count)</span> }
-                            </div>
+                int daysLeft = (c.End.Date - DateTime.Today).Days;
+                @* Thẻ chương trình: đầu thẻ (tên, số ngày còn lại, điều kiện) và 3 cột ưu đãi cố định Voucher, Mức hóa đơn, Sản phẩm để mọi chương trình thẳng hàng dù số mục khác nhau. *@
+                <article class="cp-card">
+                    <header class="cp-head">
+                        <div class="cp-title">
+                            <span class="cp-days@(daysLeft <= 7 ? " soon" : "")">@Icons.Svg("calendar-clock", 14) @(daysLeft <= 0 ? "Kết thúc hôm nay" : $"Còn {daysLeft} ngày")</span>
                             <h2>@c.Name</h2>
                         </div>
-                        <div class="campaign-meta">
-                            <span>Hiệu lực: <b>@Fmt.Date(c.Start) – @Fmt.Date(c.End)</b></span>
-                            <span>Đối tượng: <b>@MemberTier.RequirementLabel(c.Tier)</b></span>
-                            @if (c.MaxDiscount is decimal max) { <span>Giảm tối đa: <b>@Fmt.Money(max)</b></span> }
-                            @if (c.PerCustomerLimit is int lim) { <span>Giới hạn đơn/voucher: <b>@lim lần/khách</b></span> }
-                        </div>
+                        <ul class="cp-meta">
+                            <li>@Icons.Svg("calendar-clock", 15) <span>@Fmt.Date(c.Start) – @Fmt.Date(c.End)</span></li>
+                            <li>@Icons.Svg("user", 15) <span>@MemberTier.RequirementLabel(c.Tier)</span></li>
+                            @if (c.MaxDiscount is decimal max) { <li>@Icons.Svg("shield-check", 15) <span>Giảm tối đa <b>@Fmt.Money(max)</b></span></li> }
+                            @if (c.PerCustomerLimit is int lim) { <li>@Icons.Svg("check-circle", 15) <span><b>@lim lần</b> / khách</span></li> }
+                        </ul>
                     </header>
 
-                    @if (c.Vouchers.Count > 0)
-                    {
-                        <div class="campaign-part">
-                            <h3>Mã Voucher áp dụng khi thanh toán</h3>
-                            <div class="promo-grid">
-                                @foreach (var v in c.Vouchers)
-                                {
-                                    <div class="promo-card">
-                                        <div class="promo-card-top">
-                                            <span class="promo-code">@v.Code</span>
-                                            <button type="button" class="btn-copy-code" data-code="@v.Code">Sao chép</button>
-                                        </div>
-                                        <p>Giảm <b>@v.Percent.ToString("0.##")%</b>@(c.MaxDiscount.HasValue ? $", tối đa {Fmt.Money(c.MaxDiscount.Value)}" : "")</p>
-                                        <small>@MemberTier.RequirementLabel(c.Tier)</small>
+                    <div class="cp-perks">
+                        <section class="cp-perk cp-vc">
+                            <h3><i>@Icons.Svg("sparkles", 16)</i> Mã voucher <small>@c.Vouchers.Count</small></h3>
+                            <p class="cp-hint">Nhập ở bước thanh toán</p>
+                            @foreach (var v in c.Vouchers)
+                            {
+                                <div class="cp-coupon">
+                                    <div class="cp-coupon-main">
+                                        <b class="cp-code">@v.Code</b>
+                                        <span>Giảm <b>@v.Percent.ToString("0.##")%</b>@(c.MaxDiscount.HasValue ? $" · tối đa {Fmt.Money(c.MaxDiscount.Value)}" : "")</span>
                                     </div>
-                                }
-                            </div>
-                        </div>
-                    }
+                                    <button type="button" class="btn-copy-code" data-code="@v.Code">Sao chép</button>
+                                </div>
+                            }
+                            @if (c.Vouchers.Count == 0) { <p class="cp-none">Chương trình không có mã voucher.</p> }
+                        </section>
 
-                    @if (c.Tiers.Count > 0)
-                    {
-                        <div class="campaign-part">
-                            <h3>Ưu đãi tự động theo mức tiền hóa đơn</h3>
-                            <div class="tier-strip">
-                                @foreach (var t in c.Tiers)
+                        <section class="cp-perk cp-dh">
+                            <h3><i>@Icons.Svg("zap", 16)</i> Giảm theo hóa đơn <small>@c.Tiers.Count</small></h3>
+                            <p class="cp-hint">Tự áp dụng, không cần mã</p>
+                            <ol class="cp-steps">
+                                @foreach (var t in c.Tiers.OrderBy(t => t.Threshold))
                                 {
-                                    <div class="tier-pill">
-                                        <small>Đơn hàng từ</small>
-                                        <strong>@Fmt.Money(t.Threshold)</strong>
-                                        <span>Giảm ngay <b>@t.Percent.ToString("0.##")%</b></span>
-                                    </div>
+                                    <li><span>Đơn từ <b>@Fmt.Money(t.Threshold)</b></span><em>-@t.Percent.ToString("0.##")%</em></li>
                                 }
-                            </div>
-                        </div>
-                    }
+                            </ol>
+                            @if (c.Tiers.Count == 0) { <p class="cp-none">Chương trình không giảm theo hóa đơn.</p> }
+                        </section>
 
-                    @if (c.Products.Count > 0)
-                    {
-                        <div class="campaign-part">
-                            <h3>Sản phẩm đang giảm giá trong chương trình</h3>
-                            <div class="shop-products">
+                        <section class="cp-perk cp-sp">
+                            <h3><i>@Icons.Svg("shopping-bag", 16)</i> Sản phẩm giảm giá <small>@c.Products.Count</small></h3>
+                            <p class="cp-hint">Giá đã giảm sẵn trên sản phẩm</p>
+                            <div class="cp-items">
                                 @foreach (var p in c.Products)
                                 {
-                                    <partial name="_Card" model="p" />
+                                    <a class="cp-item" asp-controller="Shop" asp-action="Detail" asp-route-id="@p.Id">
+                                        <span class="cp-thumb">@if (!string.IsNullOrEmpty(p.Image)) { <img src="@p.Image" alt="" loading="lazy" onerror="this.style.visibility='hidden'" /> }</span>
+                                        <span class="cp-item-text"><span class="cp-item-name">@p.Name</span><span class="cp-item-price"><b>@p.PriceText</b>@if (p.HasSale) { <del>@p.OriginalPriceText</del> }</span></span>
+                                        @if (p.HasSale) { <em>@p.SaleBadgeText</em> }
+                                    </a>
                                 }
                             </div>
-                        </div>
-                    }
+                            @if (c.Products.Count == 0) { <p class="cp-none">Chương trình không giảm theo sản phẩm.</p> }
+                        </section>
+                    </div>
                 </article>
             }
         </div>
@@ -102,7 +96,7 @@
                 if (!code) return;
                 if (navigator.clipboard && navigator.clipboard.writeText) {
                     navigator.clipboard.writeText(code).then(function () {
-                        showToast('Đã sao chép mã ' + code + '!');
+                        showToast('Đã sao chép mã ' + code + '!'); btn.textContent = 'Đã chép'; setTimeout(function () { btn.textContent = 'Sao chép'; }, 1500);
                     }, function () { showToast('Mã voucher: ' + code); });
                 } else {
                     showToast('Mã voucher: ' + code);

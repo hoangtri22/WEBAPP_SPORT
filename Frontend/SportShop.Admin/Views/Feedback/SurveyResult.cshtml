@@ -12,11 +12,11 @@
         <p class="page-sub">@Fmt.Cell(status) &nbsp;@Fmt.Date(Model.Start) – @Fmt.Date(Model.End)@(string.IsNullOrEmpty(Model.Description) ? "" : " · " + Model.Description)</p>
     </div>
     <div class="head-actions">
-        <button type="button" class="btn-outline" data-crud="edit" data-entity="survey" data-id="@Model.Id">@Icons.Svg("pencil", 18) Chỉnh sửa</button>
+        <button type="button" class="btn-outline" data-crud="edit" data-entity="survey" data-id="@Model.Id" data-peek-drop>@Icons.Svg("pencil", 18) Chỉnh sửa</button>
         @if (Model.Status != "da_dong")
         {
             <button type="button" class="btn-outline" data-act="survey_close" data-id="@Model.Id" data-confirm="Đóng khảo sát này? Khách sẽ không làm được nữa.">Đóng khảo sát</button>
-            <button type="button" class="btn-primary" data-crud="edit" data-entity="survey_send" data-id="@Model.Id">@Icons.Svg("send", 18) Gửi khảo sát</button>
+            <button type="button" class="btn-primary" data-crud="edit" data-entity="survey_send" data-id="@Model.Id" data-peek-keep>@Icons.Svg("send", 18) Gửi khảo sát</button>
         }
     </div>
 </div>

@@ -689,18 +689,25 @@ document.addEventListener('click', function (e) {
         });
     });
 
-    // Lấy phần nội dung của trang chi tiết (giữ nút "Chỉnh sửa" và ô cập nhật trạng thái; bỏ nút quay lại, in hóa đơn và dòng chữ xanh phía trên tiêu đề)
+    // Lấy nội dung trang chi tiết cho khung xem nhanh: giữ nút "Chỉnh sửa" (trừ data-peek-drop), nút data-peek-keep như "Gửi khảo sát"; bỏ nút quay lại, in hóa đơn, dòng chữ xanh trên tiêu đề.
     function build(url, html) {
         var main = new DOMParser().parseFromString(html, 'text/html').querySelector('main.content');
         if (!main) return null;
-        var edit = main.querySelector('.head-actions [data-crud="edit"]');
+        var edit = main.querySelector('.head-actions [data-crud="edit"]:not([data-peek-keep]):not([data-peek-drop])');
+        var keep = Array.prototype.slice.call(main.querySelectorAll('.head-actions [data-peek-keep]'));
         main.querySelectorAll('.back, .head-actions, .eyebrow, script').forEach(function (n) { n.remove(); });
         var bar = document.createElement('div');
         bar.className = 'peek-bar';
         bar.innerHTML = '<div class="peek-links"><a class="btn-outline" href="' + url + '">Mở trang chi tiết</a></div><button type="button" class="peek-close" aria-label="Đóng">&times;</button>';
         if (edit) bar.firstChild.insertBefore(edit, bar.firstChild.firstChild);
+        keep.forEach(function (b) { bar.firstChild.insertBefore(b, bar.firstChild.lastChild); });
         main.insertBefore(bar, main.firstChild);
         return main.innerHTML;
+    }
+
+    // Thu menu trái thành thanh biểu tượng khi trang chia 2 phần (danh sách + chi tiết) cho hai bên đủ rộng; close() hoặc màn hẹp lại thì mở lại.
+    function foldNav() {
+        if (!document.body.classList.contains('collapsed')) { document.body.classList.add('collapsed'); autoCollapsed = true; }
     }
 
     // Đóng khung xem nhanh, bỏ đánh dấu dòng và trả lại menu trái nếu đã tự thu gọn.
@@ -736,7 +743,7 @@ document.addEventListener('click', function (e) {
         document.body.classList.toggle('peek-wide-open', wide);
         panel.scrollTop = 0; panel.hidden = false;
         document.body.classList.add('peek-open');
-        if (window.innerWidth < 1600 && !document.body.classList.contains('collapsed')) { document.body.classList.add('collapsed'); autoCollapsed = true; }
+        foldNav();
         place();
     }
     // Mở chi tiết của dòng tr: dùng bản đã lưu hoặc tải qua fetch.
@@ -789,8 +796,11 @@ document.addEventListener('click', function (e) {
                 pick(tr);
             });
         });
-        if (wide.matches) pick(rows[0]);
-        wide.addEventListener('change', function () { if (wide.matches && !current) pick(rows[0]); });
+        if (wide.matches) { foldNav(); pick(rows[0]); }
+        wide.addEventListener('change', function () {
+            if (wide.matches) { foldNav(); if (!current) pick(rows[0]); }
+            else if (autoCollapsed) { document.body.classList.remove('collapsed'); autoCollapsed = false; }
+        });
         return;
     }
 

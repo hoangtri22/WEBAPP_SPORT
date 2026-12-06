@@ -8,11 +8,13 @@
         <h1>@Model.Title</h1>
         <p>@Model.Intro</p>
     </div>
-    @foreach (var s in Model.Sections)
-    {
-        <div class="card pad info-section">
-            <h3>@s.Heading</h3>
-            @foreach (var p in s.Paragraphs) { <p>@p</p> }
-        </div>
-    }
+    <div class="info-grid">
+        @foreach (var s in Model.Sections)
+        {
+            <div class="card pad info-section">
+                <h3>@s.Heading</h3>
+                @foreach (var p in s.Paragraphs) { <p>@p</p> }
+            </div>
+        }
+    </div>
 </section>

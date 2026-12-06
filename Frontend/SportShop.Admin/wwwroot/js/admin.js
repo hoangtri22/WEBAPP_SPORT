@@ -1,10 +1,10 @@
 
-// Giữ lựa chọn thu gọn menu khi tải lại; mặc định thu gọn ở màn 901–1100px.
+// Giữ lựa chọn thu gọn menu khi tải lại; mặc định thu gọn ở màn 901–1280px (laptop nhỏ, phóng to 125–150%) để bảng và khung chi tiết đủ chỗ.
 (function () {
     var key = 'sportshop-admin-nav-collapsed';
     var preferred = null;
     try { preferred = localStorage.getItem(key); } catch (e) { }
-    var mid = window.matchMedia('(min-width: 901px) and (max-width: 1100px)');
+    var mid = window.matchMedia('(min-width: 901px) and (max-width: 1280px)');
     function fit() {
         document.body.classList.toggle('collapsed', window.innerWidth > 900 && (preferred === null ? mid.matches : preferred === 'true'));
     }

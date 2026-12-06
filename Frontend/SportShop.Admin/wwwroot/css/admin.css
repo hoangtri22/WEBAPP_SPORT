@@ -1407,3 +1407,4 @@ body.collapsed .sb-me a{margin:0}
 .sidebar{width:284px;flex-basis:284px;flex-shrink:0}
 .nav-item .nav-text{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 @media (min-width:761px){.content{padding-left:10px;padding-right:10px}.topbar{padding-left:10px;padding-right:10px}}
+.stat-tabs{flex-wrap:wrap;overflow-x:visible;row-gap:0}

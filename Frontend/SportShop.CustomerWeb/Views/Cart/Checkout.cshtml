@@ -45,7 +45,7 @@
                     <p class="muted">@(Model.Promos.Count == 0 ? "Đơn hiện tại chưa đủ điều kiện dùng mã nào, xem điều kiện của từng mã bên dưới." : "Chọn một mã phù hợp với tài khoản của bạn, số tiền giảm được tính theo đơn hiện tại.")</p>
                     <div class="voucher-list">
                         <label class="voucher-opt none">
-                            <input type="radio" name="voucher" value="" checked="@(chosen == "")" />
+                            <input type="radio" name="voucher" value="" checked="@(chosen == "")" data-save="@((Model.AutoPromo?.Discount ?? 0).ToString(System.Globalization.CultureInfo.InvariantCulture))" data-name="@Model.AutoPromo?.Name" />
                             @if (Model.AutoPromo is { } autoOpt)
                             {
                                 <span class="voucher-info">
@@ -60,7 +60,7 @@
                         {
                             var p = u.Promo;
                             <label class="voucher-opt">
-                                <input type="radio" name="voucher" value="@p.Code" checked="@(string.Equals(chosen, p.Code, StringComparison.OrdinalIgnoreCase))" />
+                                <input type="radio" name="voucher" value="@p.Code" checked="@(string.Equals(chosen, p.Code, StringComparison.OrdinalIgnoreCase))" data-save="@u.Discount.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
                                 <span class="voucher-code">@p.Code</span>
                                 <span class="voucher-info">
                                     <strong>@p.Name</strong>
@@ -84,14 +84,16 @@
                         }
                     </div>
                 }
+                <div id="voucherMsg">
                 @if (!string.IsNullOrEmpty(Model.VoucherError)) { <small class="field-error">Mã @Model.TypedCode chưa dùng được: @Model.VoucherError@(Model.OrderPromo is { } fallback ? $" Đơn vẫn được tự giảm {Fmt.Money(Model.Discount)} theo mức tiền hóa đơn." : "")</small> }
                 else if (Model.OrderPromo is { } auto) { <small class="field-ok">Không dùng mã: đơn đang được tự giảm @Fmt.Money(Model.Discount) theo mức tiền hóa đơn (chương trình "@auto.Name"). Chọn một mã sẽ thay cho mức giảm này.</small> }
                 else if (Model.BestPicked) { <small class="field-ok">Đã tự chọn mã @chosen vì giảm nhiều nhất cho đơn này: giảm @Fmt.Money(Model.Discount). Bạn vẫn có thể chọn mã khác.</small> }
                 else if (Model.Discount > 0) { <small class="field-ok">Đã áp dụng mã @chosen, giảm @Fmt.Money(Model.Discount).</small> }
+                </div>
             </div>
             }
         </div>
-        <aside class="card cart-summary">
+        <aside class="card cart-summary" data-sub="@Model.Subtotal.ToString(System.Globalization.CultureInfo.InvariantCulture)" data-ship="@Model.Ship.ToString(System.Globalization.CultureInfo.InvariantCulture)">
             <h3>Đơn hàng (@Model.Lines.Sum(l => l.Qty) sản phẩm)</h3>
             @foreach (var l in Model.Lines)
             {
@@ -101,9 +103,9 @@
                 </div>
             }
             <div class="sum-row"><span>Tạm tính</span><b>@Fmt.Money(Model.Subtotal)</b></div>
-            <div class="sum-row"><span>Giảm giá</span><b>-@Fmt.Money(Model.Discount)</b></div>
+            <div class="sum-row"><span>Giảm giá</span><b id="sumDiscount">-@Fmt.Money(Model.Discount)</b></div>
             <div class="sum-row"><span>Phí giao hàng</span><b>@(Model.Ship == 0 ? "Miễn phí" : Fmt.Money(Model.Ship))</b></div>
-            <div class="sum-row total"><span>Tổng thanh toán</span><b>@Fmt.Money(Model.Total)</b></div>
+            <div class="sum-row total"><span>Tổng thanh toán</span><b id="sumTotal">@Fmt.Money(Model.Total)</b></div>
             <button type="submit" class="btn btn-primary">Đặt hàng</button>
             <a class="btn btn-secondary" asp-action="Index">Quay lại giỏ hàng</a>
         </aside>
@@ -112,12 +114,18 @@
 
 @section Scripts {
     <script>
-        // Chọn voucher trong danh sách: xóa ô tự nhập mã (để không đè lựa chọn), thêm trường apply rồi gửi form đến CartController.Checkout để tính lại giảm giá.
-        document.querySelectorAll('.voucher-opt input').forEach(r => r.addEventListener('change', () => {
-            const f = r.form, a = document.createElement('input');
-            if (f.voucherCode) f.voucherCode.value = '';
-            a.type = 'hidden'; a.name = 'apply'; a.value = '1';
-            f.appendChild(a); f.submit();
+        // Chọn voucher trong danh sách: tính lại Giảm giá, Tổng thanh toán và dòng thông báo ngay trên trang từ data-save (số tiền giảm server đã tính cho từng mã), không gửi form; mã được ghi nhận khi bấm Đặt hàng.
+        document.querySelectorAll('.voucher-opt input[name="voucher"]').forEach(r => r.addEventListener('change', () => {
+            const box = document.querySelector('.cart-summary'), msg = document.getElementById('voucherMsg');
+            const money = v => v.toLocaleString('vi-VN') + '₫';
+            const save = Number(r.dataset.save || 0), sub = Number(box.dataset.sub), ship = Number(box.dataset.ship);
+            if (r.form.voucherCode) r.form.voucherCode.value = '';
+            document.getElementById('sumDiscount').textContent = '-' + money(save);
+            document.getElementById('sumTotal').textContent = money(Math.max(0, sub - save) + ship);
+            const ok = document.createElement('small'); ok.className = 'field-ok';
+            if (r.value) ok.textContent = 'Đã áp dụng mã ' + r.value + ', giảm ' + money(save) + '.';
+            else if (save > 0) ok.textContent = 'Không dùng mã: đơn đang được tự giảm ' + money(save) + ' theo mức tiền hóa đơn (chương trình "' + r.dataset.name + '"). Chọn một mã sẽ thay cho mức giảm này.';
+            msg.replaceChildren(...(r.value || save > 0 ? [ok] : []));
         }));
     </script>
 }

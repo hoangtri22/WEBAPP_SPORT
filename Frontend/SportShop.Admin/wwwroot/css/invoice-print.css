@@ -1,0 +1,48 @@
+@page { size: A4; margin: 12mm; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: #eef1f3; color: #1b2733; font: 13px/1.5 "Be Vietnam Pro", Arial, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.inv-tools { position: sticky; top: 0; z-index: 2; display: flex; justify-content: center; gap: 10px; padding: 12px; background: #1b2733; }
+.inv-tools button { font: 600 14px "Be Vietnam Pro", Arial, sans-serif; padding: 9px 20px; border-radius: 8px; border: 0; background: #0f766e; color: #fff; cursor: pointer; }
+.inv-tools button.ghost { background: transparent; color: #fff; border: 1px solid rgba(255, 255, 255, .4); }
+.inv { position: relative; width: 210mm; min-height: 297mm; margin: 20px auto; padding: 14mm 14mm 12mm; background: #fff; box-shadow: 0 6px 24px rgba(0, 0, 0, .12); overflow: hidden; }
+.inv-head { display: flex; justify-content: space-between; gap: 24px; padding-bottom: 14px; border-bottom: 2px solid #0f766e; }
+.inv-shop { font-size: 12px; color: #4a5a68; }
+.inv-logo { font-size: 26px; font-weight: 800; letter-spacing: .5px; color: #1b2733; line-height: 1.1; margin-bottom: 4px; }
+.inv-logo b { color: #0f766e; }
+.inv-no { display: grid; grid-template-columns: auto auto; gap: 2px 12px; margin: 0; font-size: 12px; align-self: flex-start; }
+.inv-no dt { color: #6b7a87; }
+.inv-no dd { margin: 0; text-align: right; }
+.inv-no dd b { font-size: 14px; color: #0f766e; }
+.inv-title { text-align: center; margin: 20px 0 16px; }
+.inv-title h1 { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: 1.5px; }
+.inv-title p { margin: 4px 0 0; font-style: italic; color: #4a5a68; }
+.inv-info { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 24px; margin-bottom: 16px; }
+.inv-info .wide { grid-column: 1 / -1; }
+.inv-info span { color: #6b7a87; margin-right: 6px; }
+.inv-lines { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.inv-lines th { background: #e6f2f0; font-weight: 700; text-align: left; padding: 8px; border: 1px solid #b9cfcb; }
+.inv-lines td { padding: 7px 8px; border: 1px solid #d3dde2; vertical-align: top; }
+.inv-lines tbody tr:nth-child(even) td { background: #fafcfc; }
+.inv-lines .r { text-align: right; white-space: nowrap; }
+.inv-lines .c { text-align: center; width: 44px; }
+.inv-sum { width: 330px; margin: 12px 0 0 auto; }
+.inv-sum > div { display: flex; justify-content: space-between; gap: 16px; padding: 4px 0; }
+.inv-sum > div span:last-child { font-variant-numeric: tabular-nums; }
+.inv-sum .total { margin-top: 6px; padding-top: 8px; border-top: 2px solid #1b2733; font-size: 16px; font-weight: 800; }
+.inv-sum .total span:last-child { color: #0f766e; }
+.inv-words { margin: 12px 0 0; padding: 8px 12px; background: #f4f7f8; border-left: 3px solid #0f766e; }
+.inv-words span { color: #6b7a87; }
+.inv-sign { display: grid; grid-template-columns: 1fr 1fr; margin-top: 28px; text-align: center; }
+.inv-sign b { display: block; font-size: 13.5px; }
+.inv-sign small { display: block; color: #6b7a87; font-style: italic; }
+.inv-sign .name { display: block; margin-top: 70px; font-weight: 600; }
+.inv-foot { margin-top: 36px; padding-top: 10px; border-top: 1px dashed #b9c5cc; text-align: center; font-style: italic; color: #4a5a68; font-size: 12px; }
+.inv-stamp { position: absolute; top: 196px; right: 26px; transform: rotate(-14deg); padding: 6px 16px; border: 3px solid #0f766e; border-radius: 8px; color: #0f766e; font-weight: 800; font-size: 18px; letter-spacing: 2px; opacity: .55; }
+.inv-stamp.void { border-color: #c0362c; color: #c0362c; font-size: 26px; }
+@media print {
+    html, body { background: #fff; }
+    .inv-tools { display: none; }
+    .inv { width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; }
+    .inv-lines tr { break-inside: avoid; }
+    .inv-sign, .inv-sum { break-inside: avoid; }
+}

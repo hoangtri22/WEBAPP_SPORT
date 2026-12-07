@@ -15,7 +15,7 @@
     bool Visible(Field f) => (f.Show == "both" || (creating ? f.Show == "create" : f.Show == "edit")) && !(def.Key == "care" && f.Name == "ma_khach_hang" && Model.Parent > 0);
     string[] questionTypes = ["mot_lua_chon|Một lựa chọn", "nhieu_lua_chon|Nhiều lựa chọn", "thang_diem|Thang điểm", "van_ban|Văn bản"];
 }
-<form class="crud-form" method="post" data-entity="@def.Key" data-id="@Model.Id" data-mode="@Model.Mode" novalidate>
+<form class="crud-form" method="post" data-no-count="@(def.Key is "product" or "category" or "customer" or "employee" ? "1" : null)" data-entity="@def.Key" data-id="@Model.Id" data-mode="@Model.Mode" novalidate>
     <div class="drawer-head">
         @if (def.Key == "promotion" && !creating)
         {
@@ -121,8 +121,8 @@
                                 <template class="vline-tpl">
                                     <div class="vline">
                                         <input type="hidden" name="bt_dong" class="js-vline-no" />
-                                        <input type="text" name="bt_kich_co" placeholder="Kích cỡ (S, M, 41...)" aria-label="Kích cỡ" />
-                                        <input type="text" name="bt_mau_sac" placeholder="Màu sắc" aria-label="Màu sắc" />
+                                        <input type="text" name="bt_kich_co" maxlength="20" placeholder="Kích cỡ (S, M, 41...)" aria-label="Kích cỡ" />
+                                        <input type="text" name="bt_mau_sac" maxlength="30" placeholder="Màu sắc" aria-label="Màu sắc" />
                                         <input type="number" name="bt_gia_ban" min="0" step="1000" placeholder="Giá bán (đ) *" aria-label="Giá bán" />
                                         <input type="number" name="bt_gia_von" min="0" step="1000" placeholder="Giá vốn (đ)" aria-label="Giá vốn" />
                                         <button type="button" class="act js-remove-vline" title="Bỏ dòng">@Icons.Svg("trash", 16)</button>
@@ -150,7 +150,7 @@
                                     {
                                         var q = qs[i];
                                         <div class="qrow">
-                                            <input type="text" name="q_noi_dung" value="@q.Text" placeholder="Nội dung câu hỏi" />
+                                            <input type="text" name="q_noi_dung" maxlength="300" value="@q.Text" placeholder="Nội dung câu hỏi" />
                                             <select name="q_loai">
                                                 @foreach (var t in questionTypes)
                                                 {
@@ -167,7 +167,7 @@
                                 @if (!locked) { <button type="button" class="btn-outline js-add-q">@Icons.Svg("plus", 16) Thêm câu hỏi</button> }
                                 <template class="q-tpl">
                                     <div class="qrow">
-                                        <input type="text" name="q_noi_dung" placeholder="Nội dung câu hỏi" />
+                                        <input type="text" name="q_noi_dung" maxlength="300" placeholder="Nội dung câu hỏi" />
                                         <select name="q_loai">
                                             @foreach (var t in questionTypes) { var p = t.Split('|'); <option value="@p[0]">@p[1]</option> }
                                         </select>
@@ -255,7 +255,7 @@
                                         @foreach (var vc in Model.Promo.Vouchers)
                                         {
                                             <div class="p-row p-row-voucher">
-                                                <input type="text" name="km_vc_ma" class="p-code" placeholder="VD: GIAMNHE1TR" aria-label="Mã voucher" value="@vc.Code" />
+                                                <input type="text" name="km_vc_ma" class="p-code" maxlength="30" placeholder="VD: GIAMNHE1TR" aria-label="Mã voucher" value="@vc.Code" />
                                                 <input type="number" name="km_vc_pct" min="0.5" max="100" step="0.5" placeholder="% giảm" aria-label="Phần trăm giảm" value="@vc.Percent.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" />
                                                 <button type="button" class="act js-rem-prow" title="Xóa mã">@Icons.Svg("trash", 15)</button>
                                             </div>
@@ -265,7 +265,7 @@
                                     <button type="button" class="p-add js-add-prow">@Icons.Svg("plus", 15) Thêm mã voucher</button>
                                     <template class="prow-tpl">
                                         <div class="p-row p-row-voucher">
-                                            <input type="text" name="km_vc_ma" class="p-code" placeholder="VD: GIAMNHE1TR" aria-label="Mã voucher" />
+                                            <input type="text" name="km_vc_ma" class="p-code" maxlength="30" placeholder="VD: GIAMNHE1TR" aria-label="Mã voucher" />
                                             <input type="number" name="km_vc_pct" min="0.5" max="100" step="0.5" placeholder="% giảm" aria-label="Phần trăm giảm" />
                                             <button type="button" class="act js-rem-prow" title="Xóa mã">@Icons.Svg("trash", 15)</button>
                                         </div>
@@ -295,7 +295,7 @@
 
                         case "textarea":
                             <label for="f_@f.Name">@f.Label@if (f.Required) { <span class="req"> *</span> }</label>
-                            <textarea id="f_@f.Name" name="@f.Name" rows="4">@val</textarea>
+                            <textarea id="f_@f.Name" name="@f.Name" rows="4" maxlength="@CrudDefs.MaxLength(def.Key, f.Name)">@val</textarea>
                             break;
 
                         default:
@@ -305,7 +305,7 @@
                                 val = (f.Name == "ngay_ket_thuc" ? DateTime.Now.AddDays(30) : DateTime.Now).ToString("yyyy-MM-ddTHH:mm");
                             }
                             <label for="f_@f.Name">@f.Label@if (f.Required) { <span class="req"> *</span> }</label>
-                            <input id="f_@f.Name" type="@type" name="@f.Name" value="@val" placeholder="@f.Placeholder" autocomplete="off" step="@(f.Type == "number" ? "any" : null)" />
+                            <input id="f_@f.Name" type="@type" name="@f.Name" value="@val" placeholder="@f.Placeholder" autocomplete="off" step="@(f.Type == "number" ? "any" : null)" maxlength="@(f.Type is "text" or "email" ? CrudDefs.MaxLength(def.Key, f.Name) : null)" />
                             break;
                     }
                     @if (!string.IsNullOrEmpty(f.Hint) && f.Type is not ("questions" or "promodetail"))

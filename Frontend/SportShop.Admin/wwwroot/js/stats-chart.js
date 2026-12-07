@@ -252,10 +252,48 @@
             : 'M' + x + ' ' + t + 'V' + (b - r) + 'Q' + x + ' ' + b + ' ' + (x + r) + ' ' + b + 'H' + (x + w - r) + 'Q' + (x + w) + ' ' + b + ' ' + (x + w) + ' ' + (b - r) + 'V' + t + 'Z';
     }
 
-    // Biểu đồ cột nhóm: mỗi kỳ một nhóm, mỗi chuỗi một cột (khe 2px giữa các cột), số âm vẽ dưới mốc 0; chỉ một chuỗi thì ghi ▲/▼ % so kỳ trước trên đầu cột; rê chuột hoặc phím mũi tên xem chú giải.
+    // Biểu đồ cột chồng, dùng thay cột nhóm khi chọn nhiều kỳ làm cột quá mảnh: mỗi kỳ một cột rộng, mỗi chuỗi một đoạn màu (khe 2px), đỉnh cột là tổng kỳ; chú giải ghi tổng kỳ, mức tăng giảm và từng chuỗi.
+    function drawStack(box, m) {
+        var W = Math.max(box.clientWidth, 260), H = Math.max(box.clientHeight, 160), L = 58, R = 12, T = 18, B = 34, n = m.points.length;
+        var totals = m.points.map(function (p, i) { return sum(m.series.map(function (s) { return s.values[i]; })); });
+        var ys = ticks(0, Math.max.apply(null, totals)), y0 = ys[0], y1 = ys[ys.length - 1], slot = (W - L - R) / n, cw = Math.max(6, Math.min(slot * .62, 48));
+        function Y(v) { return T + (y1 - v) * (H - T - B) / (y1 - y0 || 1); }
+        var root = svg('svg', { 'class': 'sc-svg', width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, tabindex: 0, role: 'img', 'aria-label': m.sub + ', cột chồng theo kỳ. Số liệu đầy đủ ở bảng bên cạnh.' }, box);
+        grid(root, ys, Y, L, W, R);
+        var hover = svg('rect', { y: T - 6, height: H - T - B + 6, width: slot, rx: 6, 'class': 'sc-hover', visibility: 'hidden' }, root);
+        var every = Math.max(1, Math.ceil(n / Math.max(2, Math.floor((W - L - R) / 56))));
+        m.points.forEach(function (p, i) {
+            var x = L + i * slot + (slot - cw) / 2, acc = 0, topJ = -1;
+            m.series.forEach(function (s, j) { if (s.values[i] > 0) topJ = j; });
+            m.series.forEach(function (s, j) {
+                var v = s.values[i];
+                if (!(v > 0)) return;
+                var bottom = acc > 0 ? Y(acc) - 2 : Y(acc), top = Y(acc + v);
+                acc += v;
+                if (bottom - top < .5) return;
+                var d = j === topJ ? barPath(x, cw, top, bottom) : 'M' + x + ' ' + top + 'H' + (x + cw) + 'V' + bottom + 'H' + x + 'Z';
+                if (d) svg('path', { d: d, fill: s.color, 'class': 'sc-col' }, root);
+            });
+            if (i % every === 0) svg('text', { x: L + i * slot + slot / 2, y: H - 10, 'text-anchor': 'middle', 'class': 'axis' }, root, p.label);
+        });
+        var tip = el('div', 'sc-tip');
+        tip.hidden = true;
+        box.appendChild(tip);
+        interact(root, n, function (x) { return Math.floor((x - L) / slot); }, function (i) {
+            hover.setAttribute('x', L + i * slot); hover.setAttribute('visibility', 'visible');
+            var lines = [{ v: money(totals[i]), name: 'Tổng kỳ', d: i ? delta(totals[i], totals[i - 1]) : null }];
+            m.series.slice().reverse().forEach(function (s) { if (s.values[i] > 0) lines.push({ v: money(s.values[i]), name: s.name, color: s.color }); });
+            fillTip(tip, m.points[i].tip, lines);
+            placeTip(tip, box, L + i * slot + slot / 2, T + (H - T - B) / 2);
+        }, function () { tip.hidden = true; hover.setAttribute('visibility', 'hidden'); });
+    }
+
+    // Biểu đồ cột nhóm: mỗi kỳ một nhóm, mỗi chuỗi một cột (khe 2px giữa các cột), số âm vẽ dưới mốc 0; chỉ một chuỗi thì ghi ▲/▼ % so kỳ trước trên đầu cột; cột mảnh dưới 9px thì chuyển sang drawStack().
     function drawColumns(box, m) {
         var W = Math.max(box.clientWidth, 260), H = Math.max(box.clientHeight, 160), L = 58, R = 12, T = m.single ? 30 : 18, B = 34, n = m.points.length, k = m.series.length;
         var all = [].concat.apply([], m.series.map(function (s) { return s.values; })), ys = ticks(Math.min.apply(null, all), Math.max.apply(null, all));
+        var slot0 = (W - L - R) / n;
+        if (k > 1 && !m.compare && Math.min(slot0 * (k > 5 ? .9 : .74), k * 22) / k < 9 && all.every(function (v) { return v >= 0; })) { drawStack(box, m); return; }
         var y0 = ys[0], y1 = ys[ys.length - 1], slot = (W - L - R) / n, gw = Math.min(slot * (k > 5 ? .9 : .74), k * (m.single ? 44 : 22)), bw = gw / k;
         function Y(v) { return T + (y1 - v) * (H - T - B) / (y1 - y0 || 1); }
         var root = svg('svg', { 'class': 'sc-svg', width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, tabindex: 0, role: 'img', 'aria-label': m.sub + '. Số liệu đầy đủ ở bảng bên cạnh.' }, box);
@@ -287,17 +325,48 @@
         }, function () { tip.hidden = true; hover.setAttribute('visibility', 'hidden'); });
     }
 
+    // Chia bảng nhiều cột số thành các bảng con tối đa max cột (mặc định 9; lặp cột đầu, ghi khoảng kỳ) chỉ hiện khi in, vì khổ A4 ngang không chứa hết bảng 12 quý hay 24 tháng; fitPages() gọi lại với max lớn hơn khi thu nhỏ.
+    function splitForPrint(table, max) {
+        var head = table.tHead.rows[0], n = head.cells.length - 1, card = table.closest('.stat-card'), old = card.querySelector('.print-split');
+        max = max || 9;
+        if (old) old.remove();
+        card.classList.remove('has-split');
+        if (n <= max + 1) return;
+        var parts = Math.ceil(n / max), per = Math.ceil(n / parts), wrap = el('div', 'print-split');
+        for (var p = 0; p < parts; p++) {
+            var a = 1 + p * per, b = Math.min(n, a + per - 1), t = document.createElement('table');
+            t.className = 'stat-tbl';
+            var last = b === n && /^Tổng/.test(head.cells[n].textContent.trim()) ? b - 1 : b, name = function (i) { return head.cells[i].textContent.trim(); };
+            t.createCaption().textContent = 'Phần ' + (p + 1) + '/' + parts + ': ' + name(a) + (last > a ? ' – ' + name(last) : '') + (last < b ? ' và cột ' + name(b) : '');
+            [table.tHead].concat([].slice.call(table.tBodies), table.tFoot ? [table.tFoot] : []).forEach(function (sec) {
+                var out = t.appendChild(sec.cloneNode(false));
+                [].forEach.call(sec.rows, function (r) {
+                    var tr = out.appendChild(r.cloneNode(false));
+                    tr.removeAttribute('hidden');
+                    if (r.cells.length === 1) { tr.appendChild(r.cells[0].cloneNode(true)).colSpan = b - a + 2; return; }
+                    tr.appendChild(r.cells[0].cloneNode(true));
+                    for (var i = a; i <= b; i++) tr.appendChild(r.cells[i].cloneNode(true));
+                });
+            });
+            wrap.appendChild(t);
+        }
+        card.classList.add('has-split');
+        table.parentNode.after(wrap);
+    }
+
+    var printHooks = [];
     // Vẽ biểu đồ của một cặp bảng - biểu đồ: thẻ số, biểu đồ, chú giải; bảng nhiều đối tượng có ô chọn Top 5 (sản phẩm Top 10) / từng dòng, bấm dòng trong bảng cũng xem riêng dòng đó.
     function setup(pair) {
         var table = pair.querySelector('table[data-chart]'), card = pair.querySelector('.stat-chart');
         if (!table || !card) return;
+        splitForPrint(table);
         var data = readTable(table), box = card.querySelector('.sc-plot'), legend = card.querySelector('.sc-legend'), tiles = card.querySelector('.sc-tiles'), select = card.querySelector('.sc-pick');
         if (!data.rows.some(function (r) { return r.values.some(Boolean); })) {
             card.querySelector('.empty').hidden = false;
             [box, tiles, legend].forEach(function (e) { e.hidden = true; });
             return;
         }
-        var pick = 'top', m, width = '', TOP = +table.dataset.top || 5;
+        var pick = 'top', m, width = '', printing = false, TOP = +table.dataset.top || 5;
         if (table.dataset.chart === 'pivot' && data.rows.length > 1) {
             select.hidden = false;
             select.appendChild(new Option('Top ' + Math.min(TOP, data.rows.length), 'top'));
@@ -340,15 +409,81 @@
         }
         // Vẽ lại biểu đồ theo bề rộng và chiều cao hiện tại của vùng vẽ (cao bằng phần còn lại của thẻ, thẻ cao bằng bảng bên trái).
         function draw() {
+            if (printing) return;
             var size = box.clientWidth + 'x' + box.clientHeight;
             if (size === width || box.clientWidth === 0) return;
             width = size;
             box.textContent = '';
             (m.type === 'line' ? drawLine : drawColumns)(box, m);
         }
+        // Khi in: vẽ lại ở khung cố định w x 260 (mặc định 1000, fitPages() truyền 1000 / tỉ lệ thu nhỏ) để SVG co theo bề rộng trang in thay vì giữ kích thước cột hẹp trên màn hình; in xong vẽ lại theo màn hình.
+        pair.printDraw = function (on, w) {
+            printing = on;
+            box.textContent = '';
+            if (!on) { width = ''; draw(); return; }
+            box.style.cssText = 'width:' + (w || 1000) + 'px;height:260px;flex:none';
+            (m.type === 'line' ? drawLine : drawColumns)(box, m);
+            box.style.cssText = '';
+        };
+        printHooks.push(pair.printDraw);
         render();
         if (window.ResizeObserver) new ResizeObserver(draw).observe(box);
         else window.addEventListener('resize', draw);
     }
     document.querySelectorAll('.stat-pair').forEach(setup);
+    // Thu nhỏ một cặp bảng - biểu đồ qua --pz, bắt đầu từ tỉ lệ z0 (vẽ lại biểu đồ rộng 1000 / tỉ lệ) tới khi cao không quá p.lim (705px là một trang A4 ngang, cặp đầu trừ phần tiêu đề báo cáo); trả 0 khi phải nhỏ hơn 50%.
+    function fitOne(p, z0) {
+        var z = z0 || 1;
+        p.style.setProperty('--pz', z.toFixed(3));
+        if (p.printDraw) p.printDraw(true, Math.round(1000 / z));
+        for (var k = 0; k < 4; k++) {
+            var h = p.getBoundingClientRect().height;
+            if (h <= p.lim) break;
+            z = Math.max(.5, z * (p.lim - 15) / h);
+            p.style.setProperty('--pz', z.toFixed(3));
+            if (p.printDraw) p.printDraw(true, Math.round(1000 / z));
+        }
+        return p.getBoundingClientRect().height <= p.lim ? z : 0;
+    }
+    // Khi in: đo mỗi cặp bảng - biểu đồ theo CSS @media print rộng 1047px để cả hai cùng một trang; bảng nhiều cột thử chia 9, 14, 19 cột mỗi phần hoặc in nguyên bảng, chọn cách chữ to nhất; không vừa thì in biểu đồ trước bảng.
+    function fitPages(on) {
+        var pairs = [].slice.call(document.querySelectorAll('.stat-pair'));
+        pairs.forEach(function (p) {
+            p.style.removeProperty('--pz');
+            p.classList.remove('print-long');
+            var t = p.querySelector('table[data-chart]');
+            if (!on && t && t.tHead.rows[0].cells.length > 11) splitForPrint(t);
+        });
+        if (!on) return;
+        var css = '';
+        [].forEach.call(document.styleSheets, function (sh) {
+            try { [].forEach.call(sh.cssRules, function (r) { if (r.media && r.media.mediaText === 'print') [].forEach.call(r.cssRules, function (x) { css += x.cssText + '\n'; }); }); } catch (e) { }
+        });
+        var probe = el('style');
+        probe.textContent = css + 'body{width:1047px!important}';
+        document.head.appendChild(probe);
+        pairs.forEach(function (p, i) {
+            p.lim = 705 - (i ? 0 : p.getBoundingClientRect().top - document.body.getBoundingClientRect().top);
+            var t = p.querySelector('table[data-chart]'), best = { z: fitOne(p), max: 9 };
+            if (t && t.tHead.rows[0].cells.length > 11) {
+                [14, 19, 99].forEach(function (max) {
+                    splitForPrint(t, max);
+                    p.style.removeProperty('--pz');
+                    var n = t.tHead.rows[0].cells.length - 1, cols = n <= max + 1 ? n : Math.ceil(n / Math.ceil(n / max));
+                    var zw = Math.min(1, p.querySelector('.sc-head').getBoundingClientRect().width / (230 + cols * 88)), z = zw >= .5 ? fitOne(p, zw) : 0;
+                    if (z > best.z) best = { z: z, max: max };
+                });
+                splitForPrint(t, best.max);
+                if (best.z) fitOne(p, best.z);
+            }
+            if (!best.z) {
+                p.style.removeProperty('--pz');
+                p.classList.add('print-long');
+                if (p.printDraw) p.printDraw(true);
+            }
+        });
+        probe.remove();
+    }
+    window.addEventListener('beforeprint', function () { printHooks.forEach(function (f) { f(true); }); fitPages(true); });
+    window.addEventListener('afterprint', function () { printHooks.forEach(function (f) { f(false); }); fitPages(false); });
 })();

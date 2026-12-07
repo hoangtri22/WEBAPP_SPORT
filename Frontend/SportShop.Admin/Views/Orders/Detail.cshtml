@@ -31,7 +31,7 @@ else
     </div>
     <div class="head-actions">
         <button type="button" class="btn-outline" data-crud="edit" data-entity="order" data-id="@M.Id">@Icons.Svg("pencil", 18) Chỉnh sửa</button>
-        <button type="button" class="btn-outline" onclick="window.print()">@Icons.Svg("printer", 18) In hóa đơn</button>
+        <button type="button" class="btn-outline" data-peek-keep data-print-invoice="@Url.Action("Print", "Orders", new { id = M.Code })">@Icons.Svg("printer", 18) In hóa đơn</button>
     </div>
 </div>
 

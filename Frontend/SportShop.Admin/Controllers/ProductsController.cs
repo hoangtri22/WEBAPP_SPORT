@@ -19,7 +19,7 @@ public class ProductsController(ShopData db, ShopCommands cmd) : Controller
     {
         using var book = new ClosedXML.Excel.XLWorkbook();
         var ws = book.Worksheets.Add("Sản phẩm");
-        string[] heads = ["Tên sản phẩm", "Loại sản phẩm", "Đơn vị tính", "Mô tả", "Kích cỡ", "Màu sắc", "Giá bán", "Giá vốn", "Tồn kho"];
+        string[] heads = ShopCommands.ImportHeads;
         for (int i = 0; i < heads.Length; i++) ws.Cell(1, i + 1).Value = heads[i];
         ws.Range(1, 1, 1, heads.Length).Style.Font.SetBold().Fill.SetBackgroundColor(ClosedXML.Excel.XLColor.FromHtml("#d6ebe7"));
         var variants = db.ActiveVariants.ToLookup(v => v.ProductId);

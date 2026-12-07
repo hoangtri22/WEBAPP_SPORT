@@ -462,3 +462,10 @@ body.customer-area { background: var(--bg); min-height: 100vh; display: flex; fl
 body.customer-area .shop-header { position: sticky; }
 .account-btn.active strong { color: var(--teal); }
 .account-menu a.active { background: #eff8f6; color: var(--teal); font-weight: 600; }
+.char-count.char-count{display:block;margin-top:4px;font-size:11.5px;line-height:1.3;font-weight:400;color:#8a97a3;text-align:right;font-variant-numeric:tabular-nums}
+.char-count.char-count.full{color:#dc3838}
+.char-wrap{display:flex;flex-direction:column;min-width:0}
+.char-wrap>input,.char-wrap>textarea{width:100%;max-width:none;box-sizing:border-box}
+.toast{top:16px;bottom:auto;right:20px;transform:translateY(-12px);transition:opacity .2s,transform .2s;z-index:300}
+.toast.show{transform:none}
+@media (max-width:760px){.toast{top:12px;bottom:auto;left:12px;right:12px;max-width:none}}

@@ -21,6 +21,7 @@
     {
         "productq" => $"Từ {Model.From:dd/MM/yyyy} đến {Model.To:dd/MM/yyyy} · 10 sản phẩm doanh thu cao nhất, chia theo {(Model.Group == "year" ? "năm" : Model.Group == "quarter" ? "quý" : "tháng")}",
         "customer" => $"Từ {Model.From:dd/MM/yyyy} đến {Model.To:dd/MM/yyyy} · 5 khách hàng chi nhiều nhất",
+        "product" => $"Từ {Model.From:dd/MM/yyyy} đến {Model.To:dd/MM/yyyy} · {t.Rows.Count} sản phẩm doanh thu cao nhất, chia theo quý",
         _ => $"Từ {Model.From:dd/MM/yyyy} đến {Model.To:dd/MM/yyyy} · {t.Rows.Count:N0} dòng",
     };
     bool byYear = Model.Kind == "product";
@@ -43,6 +44,9 @@
     int[] quickCounts = Model.Group == "year" ? [1, 2, 3] : [3, 6, 9];
     var quick = quickCounts.Select(n => (Text: $"{n} {unitText}", From: StartOf(n), On: Model.DatesChosen ? Model.From == StartOf(n) && Model.To == today : n == 3)).ToList();
     bool customOn = Model.DatesChosen && !quick.Any(q => q.On);
+    // Số tháng / quý / năm mà khoảng Từ ngày – Đến ngày trải qua (cũng là số cột của biểu đồ theo kỳ), để nút "Tự nhập" vẫn cho biết đang xem mấy kỳ.
+    int PeriodIndex(DateTime d) => Model.Group switch { "year" => d.Year, "quarter" => d.Year * 4 + (d.Month - 1) / 3, _ => d.Year * 12 + d.Month - 1 };
+    int customCount = Math.Max(1, PeriodIndex(Model.To) - PeriodIndex(Model.From) + 1);
     // Nhãn ngắn trên thanh tab; tên đầy đủ của loại báo cáo vẫn dùng cho ghi chú bộ lọc, bản in và PDF.
     string TabText(string key, string text) => key switch { "employee" => "Theo nhân viên", "product" => "Theo sản phẩm", _ => text };
     bool byQty = Model.TopSort == "qty";
@@ -61,6 +65,7 @@
     </div>
 </div>
 
+<style media="print">@@page { size: A4 landscape; margin: 10mm; }</style>
 <div class="print-only report-head">
     <h2>SPORTSHOP – BÁO CÁO THỐNG KÊ DOANH THU</h2>
     <p>@kindText · Từ ngày @Model.From.ToString("dd/MM/yyyy") đến ngày @Model.To.ToString("dd/MM/yyyy")</p>
@@ -102,9 +107,9 @@
             {
                 <a class="@(q.On ? "on" : "")" href="@Link(q.From.ToString("yyyy-MM-dd"), today.ToString("yyyy-MM-dd"))">@q.Text</a>
             }
-            <button type="button" class="sf-chip js-custom-toggle@(customOn ? " on" : "")" aria-expanded="false">Tự nhập</button>
+            <button type="button" class="sf-chip js-custom-toggle@(customOn ? " on" : "")" aria-expanded="false">@(customOn ? $"Tự nhập · {customCount} {unitText}" : "Tự nhập")</button>
             <span class="sf-custom" hidden>
-                <input class="sf-input js-custom-n" type="number" min="1" max="@(Model.Group == "year" ? 10 : 60)" step="1" placeholder="Số" aria-label="Số @unitText gần nhất" data-group="@Model.Group" />
+                <input class="sf-input js-custom-n" type="number" min="1" max="@(Model.Group == "year" ? 10 : 60)" step="1" placeholder="Số" value="@(customOn ? customCount.ToString() : "")" aria-label="Số @unitText gần nhất" data-group="@Model.Group" />
                 <span>@unitText gần nhất</span>
                 <button type="button" class="btn-outline js-custom-apply">Áp dụng</button>
             </span>

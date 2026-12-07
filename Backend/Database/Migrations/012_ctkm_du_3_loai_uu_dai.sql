@@ -31,7 +31,8 @@ INSERT IGNORE INTO KM_THEO_VOUCHER (ma_ctkm, ma_voucher, phan_tram_giam) VALUES
  (5, 'GYMCOMBO', 10.00),
  (6, 'KHAITRUONG', 10.00),
  (7, 'BLACKFRIDAY', 15.00),
- (8, 'GIAMNHE1TR', 4.00);
+ (8, 'GIAMNHE1TR', 4.00),
+ (11, 'TRIANBAC7', 7.00);
 
 UPDATE CTKM SET loai_khuyen_mai = 'theo_voucher'
 WHERE ma_ctkm BETWEEN 1 AND 11 AND EXISTS (SELECT 1 FROM KM_THEO_VOUCHER v WHERE v.ma_ctkm = CTKM.ma_ctkm);

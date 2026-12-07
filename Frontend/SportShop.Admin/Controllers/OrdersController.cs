@@ -133,4 +133,14 @@ public class OrdersController(ShopData db) : Controller
             o.EmployeeId.HasValue ? db.Employee(o.EmployeeId.Value).FirstName : "Khách tự đặt online",
             o.Lines.Select(l => l.VariantId).Distinct().ToDictionary(v => v, v => db.VariantName(v))));
     }
+
+    // Trang in hóa đơn bán hàng khổ A4 (Views/Orders/Print.cshtml, không dùng _Layout): lấy đơn từ ShopData.Orders theo mã; nút "In hóa đơn" ở trang chi tiết và khung xem nhanh nạp trang này vào iframe ẩn rồi in.
+    public IActionResult Print(string id)
+    {
+        var o = db.Orders.FirstOrDefault(x => x.Code == id);
+        if (o == null) return NotFound();
+        return View(new OrderDetailVm(o, db.Customer(o.CustomerId),
+            o.EmployeeId.HasValue ? (db.Employee(o.EmployeeId.Value).LastName + " " + db.Employee(o.EmployeeId.Value).FirstName).Trim() : "Khách tự đặt online",
+            o.Lines.Select(l => l.VariantId).Distinct().ToDictionary(v => v, v => db.VariantName(v))));
+    }
 }

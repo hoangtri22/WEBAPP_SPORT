@@ -150,7 +150,8 @@ else
                 if (step < total - 1) { show(step + 1); return; }
                 if (document.body.dataset.db !== 'true') { showToast(); return; }
                 next.disabled = true;
-                form.submit();
+                form.noValidate = true;
+                form.requestSubmit();
             });
             show(0);
         })();

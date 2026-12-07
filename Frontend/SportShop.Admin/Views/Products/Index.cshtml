@@ -129,15 +129,17 @@
             var search = document.getElementById('prodSearch');
             var empty = document.getElementById('prodEmpty');
 
-            // Chuyển giữa dạng lưới và dạng danh sách.
+            // Chuyển giữa dạng lưới và dạng danh sách; nhớ lựa chọn trong sessionStorage để nạp lại nội dung sau khi lưu vẫn giữ dạng đang xem.
             function setView(isGrid) {
                 grid.hidden = !isGrid; list.hidden = isGrid;
                 btnGrid.classList.toggle('active', isGrid); btnList.classList.toggle('active', !isGrid);
+                try { sessionStorage.setItem('sportshop.admin.prodView', isGrid ? 'grid' : 'list'); } catch (e) { }
             }
             btnGrid.onclick = function () { setView(true); };
             btnList.onclick = function () { setView(false); };
+            try { if (sessionStorage.getItem('sportshop.admin.prodView') === 'list') setView(false); } catch (e) { }
 
-            // Lọc thẻ và dòng sản phẩm theo ô tìm kiếm, bộ lọc nâng cao; báo số kết quả.
+            // Lọc thẻ và dòng sản phẩm theo ô tìm kiếm, bộ lọc nâng cao; báo số kết quả và chia lại trang bảng danh sách qua _repage() của pagePlainTables() (admin.js).
             function apply() {
                 var q = search.value, shown = 0;
                 document.querySelectorAll('#prodGrid .prod, #prodList tbody tr').forEach(function (el) {
@@ -146,6 +148,8 @@
                     if (ok && el.classList.contains('prod')) shown++;
                 });
                 empty.hidden = shown > 0; adv.setResult(shown, document.querySelectorAll('#prodGrid .prod').length);
+                var tbl = document.querySelector('#prodList table');
+                if (tbl && tbl._repage) tbl._repage();
             }
             // Bộ lọc nâng cao theo mẫu thiết kế: lọc cả thẻ lưới lẫn dòng danh sách.
             var adv = SearchKit.filterPanel(document.getElementById('prodAdvBtn'), document.getElementById('prodAdv'),

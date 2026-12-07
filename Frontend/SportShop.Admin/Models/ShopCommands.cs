@@ -470,17 +470,28 @@ public class ShopCommands
                        gioi_tinh=@gender, ma_so_thich=@interest WHERE ma_nhom_kh=@id
                 """, p, tx);
 
-        c.Execute("DELETE FROM KHACH_HANG_NHOM_KH WHERE ma_nhom_kh=@id", new { id }, tx);
-        string where = criterion switch
-        {
-            "tuoi" => "kh.ngay_sinh IS NOT NULL AND TIMESTAMPDIFF(YEAR, kh.ngay_sinh, CURDATE()) BETWEEN IFNULL(@from, 0) AND IFNULL(@to, 200)",
-            "chi_tieu" => "kh.tong_chi_tieu BETWEEN IFNULL(@from, 0) AND IFNULL(@to, 999999999999)",
-            "gioi_tinh" => "kh.gioi_tinh = @gender",
-            _ => "EXISTS (SELECT 1 FROM KHACH_HANG_SO_THICH s WHERE s.ma_khach_hang = kh.ma_khach_hang AND s.ma_so_thich = @interest)",
-        };
-        int n = c.Execute($"INSERT INTO KHACH_HANG_NHOM_KH (ma_khach_hang, ma_nhom_kh) SELECT kh.ma_khach_hang, @id FROM KHACH_HANG kh WHERE kh.da_xoa = 0 AND {where}", new { id, from, to, gender, interest }, tx);
+        int n = RefreshGroup(c, tx, id);
         return $"Đã lưu nhóm \"{name}\" ({n} khách thuộc nhóm).";
     }
+
+    // Tính lại thành viên một nhóm trong KHACH_HANG_NHOM_KH theo tiêu chí hiện tại (GroupMatch), vì giới tính, tuổi, sở thích, chi tiêu của khách đổi sau lần lưu nhóm; trả số khách thuộc nhóm.
+    static int RefreshGroup(MySqlConnection c, MySqlTransaction tx, int id)
+    {
+        c.Execute("DELETE FROM KHACH_HANG_NHOM_KH WHERE ma_nhom_kh=@id", new { id }, tx);
+        return c.Execute($"""
+            INSERT INTO KHACH_HANG_NHOM_KH (ma_khach_hang, ma_nhom_kh)
+            SELECT kh.ma_khach_hang, n.ma_nhom_kh FROM NHOM_KHACH_HANG n JOIN KHACH_HANG kh ON kh.da_xoa = 0
+            WHERE n.ma_nhom_kh = @id AND {GroupMatch}
+            """, new { id }, tx);
+    }
+
+    // Điều kiện SQL khách kh thuộc nhóm n theo tiêu chí tuổi / chi tiêu / giới tính / sở thích; web khách dùng bản giống hệt trong CustomerStore.SyncSurveys().
+    const string GroupMatch = """
+        ((n.loai_tieu_chi = 'tuoi' AND kh.ngay_sinh IS NOT NULL AND TIMESTAMPDIFF(YEAR, kh.ngay_sinh, CURDATE()) BETWEEN IFNULL(n.gia_tri_tu, 0) AND IFNULL(n.gia_tri_den, 200))
+         OR (n.loai_tieu_chi = 'chi_tieu' AND kh.tong_chi_tieu BETWEEN IFNULL(n.gia_tri_tu, 0) AND IFNULL(n.gia_tri_den, 999999999999))
+         OR (n.loai_tieu_chi = 'gioi_tinh' AND kh.gioi_tinh = n.gioi_tinh)
+         OR (n.loai_tieu_chi = 'so_thich' AND EXISTS (SELECT 1 FROM KHACH_HANG_SO_THICH s WHERE s.ma_khach_hang = kh.ma_khach_hang AND s.ma_so_thich = n.ma_so_thich)))
+        """;
 
     // Thêm ghi chú chăm sóc vào LICH_SU_CHAM_SOC (nhân viên đang đăng nhập, ngày hẹn liên hệ lại); khách lấy từ parent (trang chi tiết khách) hoặc ô ma_khach_hang (trang Chăm sóc khách hàng).
     string SaveCare(MySqlConnection c, MySqlTransaction tx, Form f, Ctx me)
@@ -1196,13 +1207,14 @@ public class ShopCommands
         return isNew && f.S("gui_ngay") == "co" ? saved + " " + SendSurvey(c, tx, id, f) : saved;
     }
 
-    // Gửi khảo sát: thêm vào KHAO_SAT_KHACH_HANG cho mọi khách có tài khoản hoạt động hoặc khách trong một nhóm, chuyển khảo sát sang da_gui.
+    // Gửi khảo sát: tính lại nhóm qua RefreshGroup(), thêm KHAO_SAT_KHACH_HANG cho khách có tài khoản hoạt động (tất cả hoặc trong nhóm), ghi KHAO_SAT_GUI để khách vào nhóm sau vẫn nhận khi còn hạn, chuyển da_gui.
     string SendSurvey(MySqlConnection c, MySqlTransaction tx, int id, Form f)
     {
         var s = One(c, "SELECT trang_thai FROM KHAO_SAT WHERE ma_khao_sat=@id", new { id }, tx) ?? throw new UserError("Không tìm thấy khảo sát.");
         if (S(s, "trang_thai") == "da_dong") throw new UserError("Khảo sát đã đóng, không gửi thêm được.");
         if (c.ExecuteScalar<int>("SELECT COUNT(*) FROM CAU_HOI_KHAO_SAT WHERE ma_khao_sat=@id", new { id }, tx) == 0) throw new UserError("Khảo sát chưa có câu hỏi.");
         int? group = f.NI("ma_nhom_kh");
+        if (group is int g) RefreshGroup(c, tx, g);
         int n = c.Execute("""
             INSERT IGNORE INTO KHAO_SAT_KHACH_HANG (ma_khao_sat, ma_khach_hang, ngay_gui, trang_thai)
             SELECT @id, kh.ma_khach_hang, NOW(), 'chua_lam' FROM KHACH_HANG kh
@@ -1210,6 +1222,15 @@ public class ShopCommands
             WHERE kh.da_xoa = 0 AND (@group IS NULL OR kh.ma_khach_hang IN (SELECT x.ma_khach_hang FROM KHACH_HANG_NHOM_KH x WHERE x.ma_nhom_kh = @group))
             """, new { id, group }, tx);
         c.Execute("UPDATE KHAO_SAT SET trang_thai='da_gui' WHERE ma_khao_sat=@id AND trang_thai='nhap'", new { id }, tx);
+        // CSDL chưa chạy Migrations/013_khao_sat_gui_theo_nhom.sql (lỗi 1146) thì vẫn gửi như cũ, chỉ không tự gửi cho khách vào nhóm sau.
+        try
+        {
+            c.Execute("""
+                INSERT INTO KHAO_SAT_GUI (ma_khao_sat, ma_nhom_kh) SELECT @id, @group FROM DUAL
+                WHERE NOT EXISTS (SELECT 1 FROM KHAO_SAT_GUI WHERE ma_khao_sat = @id AND ma_nhom_kh <=> @group)
+                """, new { id, group }, tx);
+        }
+        catch (MySqlException e) when (e.Number == 1146) { }
         return n == 0 ? "Không có khách mới để gửi (các khách đủ điều kiện đều đã nhận khảo sát này)." : $"Đã gửi khảo sát đến {n} khách hàng.";
     }
 
@@ -1312,6 +1333,7 @@ public class ShopCommands
                     var name = c.ExecuteScalar<string>("SELECT tieu_de FROM KHAO_SAT WHERE ma_khao_sat=@id", new { id }, tx) ?? throw new UserError("Không tìm thấy khảo sát.");
                     c.Execute("DELETE FROM LUA_CHON_CAU_HOI WHERE ma_cau_hoi IN (SELECT ma_cau_hoi FROM CAU_HOI_KHAO_SAT WHERE ma_khao_sat=@id)", new { id }, tx);
                     c.Execute("DELETE FROM CAU_HOI_KHAO_SAT WHERE ma_khao_sat=@id", new { id }, tx);
+                    try { c.Execute("DELETE FROM KHAO_SAT_GUI WHERE ma_khao_sat=@id", new { id }, tx); } catch (MySqlException e) when (e.Number == 1146) { }
                     c.Execute("DELETE FROM KHAO_SAT WHERE ma_khao_sat=@id", new { id }, tx);
                     return $"Đã xóa khảo sát \"{name}\".";
                 }
@@ -1421,13 +1443,16 @@ public class ShopCommands
     });
 
 
+    // Tiêu đề 9 cột A–I của file Excel sản phẩm, trùng thứ tự với ProductsController.ExportExcel(); nhập file phải có đủ đúng thứ tự này để tránh đọc lệch cột.
+    public static readonly string[] ImportHeads = ["Tên sản phẩm", "Loại sản phẩm", "Đơn vị tính", "Mô tả", "Kích cỡ", "Màu sắc", "Giá bán", "Giá vốn", "Tồn kho"];
+
     // Nhập sản phẩm từ file .xlsx (cùng mẫu nút "Xuất Excel", cột A–I): thêm SAN_PHAM theo tên, thêm hoặc cập nhật BIEN_THE_SP theo kích cỡ + màu, ô Giá vốn / Tồn kho trống thì giữ số cũ; có dòng lỗi thì không ghi gì và báo các dòng đó.
     public Result ImportProducts(Stream file) => Run((c, tx) =>
     {
         ClosedXML.Excel.IXLWorksheet sheet;
         try { sheet = new ClosedXML.Excel.XLWorkbook(file).Worksheets.First(); }
         catch (Exception) { throw new UserError("Không đọc được file. Vui lòng chọn đúng file Excel (.xlsx)."); }
-        if (!sheet.Cell(1, 1).GetString().Contains("sản phẩm", StringComparison.OrdinalIgnoreCase))
+        if (Enumerable.Range(0, ImportHeads.Length).Any(i => !string.Equals(sheet.Cell(1, i + 1).GetString().Trim(), ImportHeads[i], StringComparison.OrdinalIgnoreCase)))
             throw new UserError("File không đúng mẫu: dòng đầu phải là tiêu đề các cột (Tên sản phẩm, Loại sản phẩm, Đơn vị tính, Mô tả, Kích cỡ, Màu sắc, Giá bán, Giá vốn, Tồn kho). Hãy bấm \"Xuất Excel\" để lấy file mẫu.");
 
         var categories = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);

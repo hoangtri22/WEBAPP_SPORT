@@ -1,10 +1,12 @@
 
 var DB_MESSAGE = 'Chức năng này sẽ hoạt động khi hệ thống được kết nối cơ sở dữ liệu.';
 var toastTimer;
-// Hiện thông báo nhỏ (toast); không truyền msg thì báo chưa kết nối CSDL.
+// Hiện thông báo nhỏ (toast) ở góc phải, ngay dưới thanh đầu trang (.shop-header) để không che menu; không truyền msg thì báo chưa kết nối CSDL.
 function showToast(msg) {
     var t = document.getElementById('toast');
     if (!t) return;
+    var bar = document.querySelector('.shop-header'), edge = bar ? bar.getBoundingClientRect().bottom : 0;
+    t.style.top = Math.max(0, edge) + 12 + 'px';
     t.textContent = msg || DB_MESSAGE;
     t.classList.add('show');
     clearTimeout(toastTimer);
@@ -269,3 +271,96 @@ function setCartCount(n) {
         if (b) open(b);
     }
 })();
+
+// Ô chữ có maxlength (trừ mật khẩu, tìm kiếm, chỉ đọc, ô trong vùng data-no-count) hiện dòng nhỏ "n/tối đa ký tự" ngay dưới, kể cả form tải sau; ô trong khung viền thì đặt dưới khung, ô trong hàng ngang thì bọc chung để không lệch cột.
+(function () {
+    var sel = 'input[maxlength]:not([type=password]):not([type=search]):not([type=hidden]):not([readonly]):not(.sf-text), textarea[maxlength]';
+    function attach(el) {
+        var max = parseInt(el.getAttribute('maxlength'), 10);
+        if (el.dataset.counted || !(max > 0) || el.closest('[data-no-count="1"]')) return;
+        el.dataset.counted = '1';
+        var c = document.createElement('small');
+        c.className = 'char-count';
+        function update() {
+            var n = el.value.length;
+            c.textContent = n.toLocaleString('vi-VN') + '/' + max.toLocaleString('vi-VN') + ' ký tự';
+            c.classList.toggle('full', n >= max);
+        }
+        el.addEventListener('input', update);
+        el.addEventListener('change', update);
+        var p = el.parentElement, ps = p && getComputedStyle(p);
+        var row = ps && ((ps.display.indexOf('flex') >= 0 && ps.flexDirection.indexOf('row') === 0) || (ps.display.indexOf('grid') >= 0 && ps.gridTemplateColumns.split(' ').length > 1));
+        if (row && parseFloat(ps.borderBottomWidth) > 0) p.insertAdjacentElement('afterend', c);
+        else if (row && p.querySelectorAll(':scope > :not([type=hidden])').length > 1) {
+            var w = document.createElement('span'), es = getComputedStyle(el);
+            w.className = 'char-wrap';
+            w.style.flex = es.flex;
+            w.style.gridColumn = es.gridColumnStart + ' / ' + es.gridColumnEnd;
+            el.insertAdjacentElement('beforebegin', w);
+            w.appendChild(el);
+            w.appendChild(c);
+        } else el.insertAdjacentElement('afterend', c);
+        update();
+    }
+    function scan(root) {
+        if (root.matches && root.matches(sel)) attach(root);
+        if (root.querySelectorAll) root.querySelectorAll(sel).forEach(attach);
+    }
+    scan(document);
+    new MutationObserver(function (list) {
+        list.forEach(function (m) { m.addedNodes.forEach(function (n) { if (n.nodeType === 1) scan(n); }); });
+    }).observe(document.body, { childList: true, subtree: true });
+    document.addEventListener('reset', function (e) { setTimeout(function () { e.target.querySelectorAll('[data-counted]').forEach(function (el) { el.dispatchEvent(new Event('change')); }); }); }, true);
+})();
+
+// Biểu mẫu POST của web khách (giỏ, hồ sơ, đổi mật khẩu, hủy đơn, đánh giá, phản hồi, khảo sát) gửi bằng fetch rồi thay nội dung bằng softSwap() thay vì tải lại trang; bỏ qua đăng nhập, đăng ký, đặt hàng.
+document.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (e.defaultPrevented || !form.matches || (form.getAttribute('method') || '').toLowerCase() !== 'post') return;
+    var action = new URL(form.getAttribute('action') || location.href, location.href).href;
+    if (form.matches('.customer-auth-form, .quick-cart-form, [data-full-submit], [target]') || /\/Cart\/Checkout$/i.test(new URL(action).pathname)) return;
+    e.preventDefault();
+    var data = new FormData(form);
+    if (e.submitter && e.submitter.name) data.append(e.submitter.name, e.submitter.value);
+    var buttons = form.querySelectorAll('button, [type=submit]');
+    buttons.forEach(function (b) { b.disabled = true; });
+    fetch(action, { method: 'POST', body: data, credentials: 'same-origin' })
+        .then(function (r) { return r.text().then(function (html) { return { url: r.url, html: html }; }); })
+        .then(function (res) { if (!softSwap(res.html, res.url)) location.assign(res.url); })
+        .catch(function () {
+            buttons.forEach(function (b) { b.disabled = false; });
+            showToast('Không kết nối được máy chủ, vui lòng thử lại.');
+        });
+});
+var softPushed = false;
+// Thay main.shop-main / main.customer-content bằng bản máy chủ trả về, cập nhật số giỏ, tên tài khoản, địa chỉ và chạy lại script riêng của trang (cả thông báo TempData); khác bố cục thì trả false.
+function softSwap(html, url) {
+    var doc = new DOMParser().parseFromString(html, 'text/html');
+    var sel = document.querySelector('main.customer-content') ? 'main.customer-content' : 'main.shop-main';
+    var cur = document.querySelector(sel), fresh = doc.querySelector(sel);
+    if (!cur || !fresh) return false;
+    var samePage = new URL(url, location.href).pathname === location.pathname, y = window.scrollY;
+    cur.innerHTML = fresh.innerHTML;
+    document.title = doc.title;
+    var count = doc.querySelector('.cart-button .cart-count');
+    setCartCount(count ? parseInt(count.textContent, 10) || 0 : 0);
+    var nameNew = doc.querySelector('.account-name'), nameOld = document.querySelector('.account-name');
+    if (nameNew && nameOld) nameOld.innerHTML = nameNew.innerHTML;
+    if (url && url !== location.href) {
+        history.pushState(null, '', url);
+        if (!softPushed) { softPushed = true; window.addEventListener('popstate', function () { location.reload(); }); }
+    }
+    var after = false;
+    doc.querySelectorAll('body script').forEach(function (old) {
+        if (/\/js\/shop\.js/.test(old.getAttribute('src') || '')) { after = true; return; }
+        if (!after) return;
+        var src = old.getAttribute('src');
+        if (src && document.querySelector('script[src="' + src + '"]')) return;
+        var s = document.createElement('script');
+        if (src) s.src = src; else s.textContent = old.textContent;
+        document.body.appendChild(s);
+        if (!src) s.remove();
+    });
+    window.scrollTo(0, samePage ? y : 0);
+    return true;
+}

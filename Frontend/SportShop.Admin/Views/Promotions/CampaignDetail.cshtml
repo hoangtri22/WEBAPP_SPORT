@@ -26,6 +26,10 @@
             <dt>Khuyến mãi</dt><dd>@if (promo != null) { <a class="code" asp-action="Detail" asp-route-id="@promo.Id">@M.Promotion</a> } else { @M.Promotion }</dd>
             <dt>Người tạo</dt><dd>@M.Creator</dd>
             <dt>Trạng thái</dt><dd>@Fmt.Cell(M.Sent ? "[g]Đã gửi" : "[x]Nháp")</dd>
+            @if (M.Sent && M.SentAt is DateTime sentAt)
+            {
+                <dt>Thời điểm gửi</dt><dd>@Fmt.DateTimeS(sentAt)</dd>
+            }
         </dl>
     </section>
     <section class="card pad">

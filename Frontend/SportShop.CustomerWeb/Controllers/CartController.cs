@@ -95,13 +95,24 @@ public class CartController(DbStatus db, ShopStore shop, GuestStore guests) : Co
     }
 
 
-    // Trang thanh toán: lấy giỏ hàng và người nhận mặc định qua ShopStore.Receiver() (SO_DIA_CHI/KHACH_HANG), dựng dữ liệu bằng BuildCheckout().
+    // Kiểm tra giỏ (tồn đọc lại từ BIEN_THE_SP qua ShopStore.CartLines()) mỗi lần mở, tải lại hoặc gửi trang thanh toán: ngừng bán hoặc vượt tồn thì trả câu báo để quay về giỏ, vì Web Admin có thể vừa hạ tồn.
+    static string? CartProblem(List<CartLine> lines)
+    {
+        if (lines.FirstOrDefault(l => !l.OnSale) is { } stopped)
+            return $"Sản phẩm \"{stopped.Name}\" đã ngừng bán, vui lòng xóa khỏi giỏ hàng trước khi đặt hàng.";
+        if (lines.FirstOrDefault(l => !l.Enough) is { } over)
+            return $"Vượt quá tồn kho: \"{over.Name}{(string.IsNullOrEmpty(over.Label) ? "" : " (" + over.Label + ")")}\" chỉ còn {over.Stock} sản phẩm, giỏ hàng đang có {over.Qty}. Vui lòng giảm số lượng trước khi đặt hàng.";
+        return null;
+    }
+
+    // Trang thanh toán (giỏ vượt tồn hoặc có hàng ngừng bán thì quay về giỏ qua CartProblem()): lấy giỏ hàng và người nhận mặc định qua ShopStore.Receiver() (SO_DIA_CHI/KHACH_HANG), dựng dữ liệu bằng BuildCheckout().
     public IActionResult Checkout()
     {
         if (!db.IsConnected) return View("~/Views/Shop/NoDb.cshtml");
         if (ShopperId == 0) return RedirectToAction(nameof(Index));
         var lines = shop.CartLines(HttpContext.Session);
         if (lines.Count == 0) return RedirectToAction(nameof(Index));
+        if (CartProblem(lines) is string problem) { TempData["StockError"] = problem; return RedirectToAction(nameof(Index)); }
         var receiver = shop.Receiver(ShopperId);
         // Khách chưa để lại số điện thoại thì để trống thông tin nhận hàng (không điền tên hồ sơ tạm).
         if (!LoggedIn && string.IsNullOrEmpty(receiver.Phone)) receiver = new ReceiverInfo("", "", "");
@@ -117,6 +128,7 @@ public class CartController(DbStatus db, ShopStore shop, GuestStore guests) : Co
         var lines = shop.CartLines(HttpContext.Session);
         if (lines.Count == 0) return RedirectToAction(nameof(Index));
         var to = new ReceiverInfo(name ?? "", phone ?? "", address ?? "");
+        if (CartProblem(lines) is string problem) { TempData["StockError"] = problem; return RedirectToAction(nameof(Index)); }
 
         if (apply != null)
         {
@@ -126,16 +138,6 @@ public class CartController(DbStatus db, ShopStore shop, GuestStore guests) : Co
             return View(vm);
         }
 
-        if (lines.FirstOrDefault(l => !l.OnSale) is { } stopped)
-        {
-            TempData["StockError"] = $"Sản phẩm \"{stopped.Name}\" đã ngừng bán, vui lòng xóa khỏi giỏ hàng trước khi đặt hàng.";
-            return RedirectToAction(nameof(Index));
-        }
-        if (lines.Any(l => !l.Enough))
-        {
-            TempData["StockError"] = "Có sản phẩm vượt quá tồn kho, vui lòng chỉnh lại số lượng trong giỏ hàng.";
-            return RedirectToAction(nameof(Index));
-        }
         int? orderId; string? error;
         if (LoggedIn) (orderId, error, _) = shop.PlaceCartOrder(CustomerId, to, payMethod, voucher, Guid.NewGuid().ToString("N"), orderPromo: true);
         else (orderId, error) = PlaceAsGuest(to, payMethod);

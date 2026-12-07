@@ -24,7 +24,7 @@
     </section>
 
     <section class="customer-auth-form-wrap">
-        <form class="customer-auth-form" method="post" asp-controller="Account" asp-action="@(reg ? "Register" : "Login")" novalidate>
+        <form class="customer-auth-form" method="post" data-no-count="@(reg ? null : "1")" asp-controller="Account" asp-action="@(reg ? "Register" : "Login")" novalidate>
             <div class="auth-mobile-head">
                 <div class="logo"><span class="logo-mark">@Icons.Svg("activity", 21)</span><span class="logo-text">SPORT<b>SHOP</b></span></div>
                 <a class="icon-square" asp-controller="Home" asp-action="Index">@Icons.Svg("x", 19)</a>
@@ -39,18 +39,18 @@
             }
 
             <label class="@(Err("username") != "" ? "has-error" : "")">Tên đăng nhập
-                <div>@Icons.Svg("user", 18)<input name="username" placeholder="Ví dụ: minhanh_98" value="@(Model.Username != "" ? Model.Username : (reg || live ? "" : "minhanh_98"))" autocomplete="username" /></div>
+                <div>@Icons.Svg("user", 18)<input name="username" maxlength="50" placeholder="Ví dụ: minhanh_98" value="@(Model.Username != "" ? Model.Username : (reg || live ? "" : "minhanh_98"))" autocomplete="username" /></div>
                 @if (Err("username") != "") { <small>@Err("username")</small> }
             </label>
 
             @if (reg)
             {
                 <label class="@(Err("email") != "" ? "has-error" : "")">Email
-                    <div>@Icons.Svg("mail", 18)<input name="email" type="email" placeholder="ban@email.com" value="@Model.Email" autocomplete="email" /></div>
+                    <div>@Icons.Svg("mail", 18)<input name="email" type="email" maxlength="100" placeholder="ban@email.com" value="@Model.Email" autocomplete="email" /></div>
                     @if (Err("email") != "") { <small>@Err("email")</small> }
                 </label>
                 <label class="@(Err("phone") != "" ? "has-error" : "")">Số điện thoại
-                    <div>@Icons.Svg("headphones", 18)<input name="phone" inputmode="numeric" placeholder="09xx xxx xxx" value="@Model.Phone" autocomplete="tel" /></div>
+                    <div>@Icons.Svg("headphones", 18)<input name="phone" inputmode="numeric" maxlength="10" placeholder="09xx xxx xxx" value="@Model.Phone" autocomplete="tel" /></div>
                     @if (Err("phone") != "") { <small>@Err("phone")</small> }
                     else { <span class="field-hint">Đã từng mua hàng bằng số này? Đơn hàng và địa chỉ sẽ tự đồng bộ vào tài khoản.</span> }
                 </label>

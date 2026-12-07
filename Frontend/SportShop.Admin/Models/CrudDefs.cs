@@ -13,6 +13,25 @@ public record EntityDef(string Key, string Title, Field[] Fields, bool AdminOnly
 // Danh sách form của mọi đối tượng, CrudController và _Form.cshtml đọc từ đây.
 public static class CrudDefs
 {
+    // Số ký tự tối đa của ô chữ theo độ dài cột VARCHAR trong CSDL (SĐT theo quy tắc 10 số; cột LONGTEXT giới hạn 2000); _Form.cshtml gắn maxlength và admin.js hiện "n/tối đa ký tự".
+    public static int? MaxLength(string entity, string field) => (entity, field) switch
+    {
+        ("group", "mo_ta") => 200,
+        ("survey", "mo_ta") => 500,
+        ("product", "mo_ta") or ("campaign", "noi_dung") => 2000,
+        ("care", "noi_dung") => 500,
+        (_, "so_dien_thoai" or "sdt_nguoi_nhan") => 10,
+        (_, "ten_dang_nhap" or "chuc_vu" or "ma_van_don") => 50,
+        (_, "email" or "ten_nhom" or "ten_loai" or "ten_nguoi_nhan" or "ten_don_vi_van_chuyen") => 100,
+        (_, "ho_lot") => 70,
+        (_, "ten" or "mau_sac" or "ma_voucher") => 30,
+        (_, "dia_chi" or "dia_chi_giao_hang") => 255,
+        (_, "ten_san_pham" or "ten_ncc" or "ten_ctkm" or "tieu_de") => 150,
+        (_, "don_vi_tinh" or "kich_co") => 20,
+        (_, "ly_do_huy") => 200,
+        _ => null,
+    };
+
     const string Status3 = "hoat_dong|Đang hoạt động;bi_khoa|Đã khóa;da_xoa|Đã xóa";
     const string Gender = "Nam|Nam;Nữ|Nữ;Khác|Khác";
 

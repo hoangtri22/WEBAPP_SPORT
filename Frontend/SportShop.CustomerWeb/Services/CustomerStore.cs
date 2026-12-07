@@ -318,10 +318,11 @@ public class CustomerStore(IConfiguration config)
     }
 
 
-    // Khảo sát đã gửi đến khách (KHAO_SAT_KHACH_HANG + KHAO_SAT), kèm số câu hỏi và cờ còn hạn.
+    // Khảo sát đã gửi đến khách (KHAO_SAT_KHACH_HANG + KHAO_SAT), kèm số câu hỏi và cờ còn hạn; gọi SyncSurveys() trước để nhận khảo sát của nhóm khách vừa vào.
     public List<SurveyItem> Surveys(int customerId)
     {
         using var c = Open();
+        SyncSurveys(c, customerId);
         return c.Query<SurveyItem>("""
             SELECT ks.ma_khao_sat AS Id, ks.tieu_de AS Title, COALESCE(ks.mo_ta, '') AS Description,
                    ks.ngay_ket_thuc AS Deadline, k.trang_thai AS Status, k.ngay_hoan_thanh AS CompletedAt,
@@ -331,6 +332,34 @@ public class CustomerStore(IConfiguration config)
             WHERE k.ma_khach_hang = @customerId AND ks.trang_thai <> 'nhap'
             ORDER BY (k.trang_thai = 'hoan_thanh'), ks.ngay_ket_thuc
             """, new { customerId }).ToList();
+    }
+
+    // Tính lại KHACH_HANG_NHOM_KH của khách theo tiêu chí nhóm, rồi thêm KHAO_SAT_KHACH_HANG cho khảo sát còn hạn đã gửi (KHAO_SAT_GUI) cho tất cả hoặc nhóm khách đang thuộc, để khách đổi hồ sơ hay mới đăng ký vẫn nhận.
+    static void SyncSurveys(MySqlConnection c, int customerId)
+    {
+        c.Execute("""
+            DELETE FROM KHACH_HANG_NHOM_KH WHERE ma_khach_hang = @customerId;
+            INSERT INTO KHACH_HANG_NHOM_KH (ma_khach_hang, ma_nhom_kh)
+            SELECT kh.ma_khach_hang, n.ma_nhom_kh FROM NHOM_KHACH_HANG n JOIN KHACH_HANG kh ON kh.ma_khach_hang = @customerId AND kh.da_xoa = 0
+            WHERE (n.loai_tieu_chi = 'tuoi' AND kh.ngay_sinh IS NOT NULL AND TIMESTAMPDIFF(YEAR, kh.ngay_sinh, CURDATE()) BETWEEN IFNULL(n.gia_tri_tu, 0) AND IFNULL(n.gia_tri_den, 200))
+               OR (n.loai_tieu_chi = 'chi_tieu' AND kh.tong_chi_tieu BETWEEN IFNULL(n.gia_tri_tu, 0) AND IFNULL(n.gia_tri_den, 999999999999))
+               OR (n.loai_tieu_chi = 'gioi_tinh' AND kh.gioi_tinh = n.gioi_tinh)
+               OR (n.loai_tieu_chi = 'so_thich' AND EXISTS (SELECT 1 FROM KHACH_HANG_SO_THICH s WHERE s.ma_khach_hang = kh.ma_khach_hang AND s.ma_so_thich = n.ma_so_thich));
+            """, new { customerId });
+        // CSDL chưa chạy Migrations/013_khao_sat_gui_theo_nhom.sql (lỗi 1146) thì bỏ qua, khách vẫn thấy khảo sát đã gửi trước đó.
+        try
+        {
+            c.Execute("""
+                INSERT IGNORE INTO KHAO_SAT_KHACH_HANG (ma_khao_sat, ma_khach_hang, ngay_gui, trang_thai)
+                SELECT DISTINCT g.ma_khao_sat, kh.ma_khach_hang, NOW(), 'chua_lam'
+                FROM KHAO_SAT_GUI g
+                JOIN KHAO_SAT ks ON ks.ma_khao_sat = g.ma_khao_sat AND ks.trang_thai = 'da_gui' AND NOW() BETWEEN ks.ngay_bat_dau AND ks.ngay_ket_thuc
+                JOIN KHACH_HANG kh ON kh.ma_khach_hang = @customerId AND kh.da_xoa = 0
+                JOIN TAI_KHOAN tk ON tk.ma_tai_khoan = kh.ma_tai_khoan AND tk.trang_thai = 'hoat_dong'
+                WHERE g.ma_nhom_kh IS NULL OR EXISTS (SELECT 1 FROM KHACH_HANG_NHOM_KH x WHERE x.ma_khach_hang = kh.ma_khach_hang AND x.ma_nhom_kh = g.ma_nhom_kh)
+                """, new { customerId });
+        }
+        catch (MySqlException e) when (e.Number == 1146) { }
     }
 
     // Câu hỏi (CAU_HOI_KHAO_SAT) và lựa chọn (LUA_CHON_CAU_HOI) của một khảo sát.

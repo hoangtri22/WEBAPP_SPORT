@@ -119,7 +119,7 @@
                     {
                         <div class="reply-box">
                             <div class="eyebrow">TRẢ LỜI PHẢN HỒI</div>
-                            <textarea rows="4" placeholder="Nhập nội dung trả lời khách hàng..."></textarea>
+                            <textarea rows="4" maxlength="1000" placeholder="Nhập nội dung trả lời khách hàng..."></textarea>
                             <div class="reply-actions">
                                 <button type="button" class="btn-outline" data-act="feedback_toggle" data-id="@f.Id">@(f.Visible ? "Ẩn phản hồi" : "Hiện phản hồi")</button>
                                 <button type="button" class="btn-primary" data-act="feedback_reply" data-id="@f.Id">@Icons.Svg("send", 18) Gửi trả lời</button>

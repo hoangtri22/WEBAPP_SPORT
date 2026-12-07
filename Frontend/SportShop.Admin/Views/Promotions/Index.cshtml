@@ -133,11 +133,12 @@
     if (!list || !detailHost) return;
     var curStatus = (tiles && tiles.querySelector('.pm-tile.on') || {}).dataset ? tiles.querySelector('.pm-tile.on').dataset.status : '';
 
-    // Ẩn hiện thẻ chương trình theo trạng thái đang chọn và từ khóa.
+    // Ẩn hiện thẻ chương trình theo trạng thái đang chọn và từ khóa; từ khóa so từng từ, không phân biệt dấu bằng SearchKit.matches() như các bảng khác.
     function applyFilter() {
         var q = (searchInput ? searchInput.value : '').trim().toLowerCase(), visible = 0;
+        var match = window.SearchKit ? SearchKit.matches : function (t, k) { return t.indexOf(k) >= 0; };
         list.querySelectorAll('.promo-item').forEach(function (el) {
-            el.hidden = !((!curStatus || el.dataset.status === curStatus) && (!q || (el.dataset.search || '').indexOf(q) >= 0));
+            el.hidden = !((!curStatus || el.dataset.status === curStatus) && (!q || match(el.dataset.search || '', q)));
             if (!el.hidden) visible++;
         });
         if (emptyFilter) emptyFilter.hidden = visible > 0;

@@ -559,10 +559,10 @@ public class ShopData
             S(r, "trang_thai_don_hang"), NI(r, "order_ctkm") == ctkmId))
         .ToList();
 
-    // Đọc chiến dịch từ CHIEN_DICH_THONG_BAO kèm nhóm khách.
+    // Đọc chiến dịch từ CHIEN_DICH_THONG_BAO kèm nhóm khách, khuyến mãi gắn kèm và thời điểm gửi (thoi_gian_gui).
     List<Campaign> LoadCampaigns() =>
         Query("""
-            SELECT cd.ma_chien_dich, cd.tieu_de, cd.kenh_gui, cd.trang_thai, n.ten_nhom, km.ten_ctkm, CONCAT(nv.ho_lot, ' ', nv.ten) AS nv_ten
+            SELECT cd.ma_chien_dich, cd.tieu_de, cd.kenh_gui, cd.trang_thai, cd.thoi_gian_gui, n.ten_nhom, km.ten_ctkm, CONCAT(nv.ho_lot, ' ', nv.ten) AS nv_ten
             FROM CHIEN_DICH_THONG_BAO cd
             LEFT JOIN NHOM_KHACH_HANG n ON n.ma_nhom_kh = cd.ma_nhom_kh
             LEFT JOIN CTKM km ON km.ma_ctkm = cd.ma_ctkm
@@ -570,7 +570,7 @@ public class ShopData
             ORDER BY cd.ma_chien_dich DESC
             """).Select(r => new Campaign(S(r, "tieu_de"),
                 S(r, "kenh_gui") switch { "email" => "Email", "sms" => "SMS", "app" => "App", var k => k },
-                NS(r, "ten_nhom") ?? "Tất cả khách", NS(r, "ten_ctkm") ?? "-", S(r, "nv_ten"), S(r, "trang_thai") == "da_gui", I(r, "ma_chien_dich"))).ToList();
+                NS(r, "ten_nhom") ?? "Tất cả khách", NS(r, "ten_ctkm") ?? "-", S(r, "nv_ten"), S(r, "trang_thai") == "da_gui", I(r, "ma_chien_dich"), NT(r, "thoi_gian_gui"))).ToList();
 
     // Đọc khảo sát từ KHAO_SAT kèm số câu hỏi và số khách nhận.
     List<Survey> LoadSurveys() =>

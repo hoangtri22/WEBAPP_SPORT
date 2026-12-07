@@ -228,8 +228,13 @@ public class StatsController(ShopData db) : Controller
                 Enumerable.Range(0, cols.Count).Select(i => top10.Sum(r => r.Values[i])).ToArray()));
         }
         else if (Want("product"))
-            tables.Add(Pivot("product", "Doanh thu theo sản phẩm và quý", "Sản phẩm",
-                lines, l => l.Product, l => QuarterOf(l.Date), quarters, l => l.Amount));
+        {
+            // Báo cáo tổng hợp: chỉ giữ Top 10 sản phẩm doanh thu cao nhất theo quý (khớp biểu đồ), dòng Tổng cộng chỉ cộng 10 sản phẩm này.
+            var full = Pivot("product", "", "Sản phẩm", lines, l => l.Product, l => QuarterOf(l.Date), quarters, l => l.Amount);
+            var top10 = full.Rows.Take(10).ToList();
+            tables.Add(new StatTable("product", "Top 10 sản phẩm theo quý", "Sản phẩm", full.Cols, top10,
+                Enumerable.Range(0, full.Cols.Count).Select(i => top10.Sum(r => r.Values[i])).ToArray()));
+        }
 
         // Top 10 sản phẩm theo số lượng bán (mặc định) hoặc theo doanh thu.
         string topSort = top == "rev" ? "rev" : "qty";

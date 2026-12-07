@@ -101,8 +101,8 @@ public record Promotion(
     public List<string> MissingGroups => [.. new[] { (Products.Count, "Sản phẩm"), (Tiers.Count, "Mức đơn"), (VoucherItems.Count, "Voucher") }.Where(g => g.Item1 == 0).Select(g => g.Item2)];
 }
 
-// Chiến dịch thông báo (CHIEN_DICH_THONG_BAO).
-public record Campaign(string Title, string Channel, string Group, string Promotion, string Creator, bool Sent, int Id = 0);
+// Chiến dịch thông báo (CHIEN_DICH_THONG_BAO); SentAt là cột thoi_gian_gui, chỉ có khi trạng thái Đã gửi.
+public record Campaign(string Title, string Channel, string Group, string Promotion, string Creator, bool Sent, int Id = 0, DateTime? SentAt = null);
 
 // Khảo sát (KHAO_SAT) kèm số liệu gửi và hoàn thành.
 public record Survey(int Id, string Title, int Questions, int Sent, int Completed, DateTime End, string Status, DateTime Start = default);
@@ -167,6 +167,47 @@ public static class Fmt
     public static string DateTimeS(DateTime d) => d.ToString("dd/MM/yyyy HH:mm", Vi);
     // Định dạng ngày và giờ cách nhau bằng dấu chấm giữa.
     public static string DateTimeDot(DateTime d) => d.ToString("dd/MM/yyyy", Vi) + " · " + d.ToString("HH:mm", Vi);
+
+    // Đọc số tiền thành chữ tiếng Việt cho dòng "Bằng chữ" trên hóa đơn in (Views/Orders/Print.cshtml), ví dụ 1.005.000 → "Một triệu không trăm linh năm nghìn đồng".
+    public static string MoneyWords(decimal v)
+    {
+        long n = (long)Math.Round(Math.Abs(v));
+        if (n == 0) return "Không đồng";
+        var groups = new List<int>();
+        while (n > 0) { groups.Add((int)(n % 1000)); n /= 1000; }
+        if (groups.Count > 4) return Money(v);
+        string[] units = ["", " nghìn", " triệu", " tỷ"];
+        var parts = new List<string>();
+        for (int i = groups.Count - 1; i >= 0; i--)
+            if (groups[i] > 0) parts.Add(ReadThree(groups[i], i < groups.Count - 1) + units[i]);
+        var text = string.Join(" ", parts) + " đồng";
+        return char.ToUpper(text[0]) + text[1..];
+    }
+
+    // Đọc một nhóm 3 chữ số; full = true khi đứng sau nhóm lớn hơn nên phải đọc cả "không trăm", "linh".
+    static string ReadThree(int g, bool full)
+    {
+        string[] d = ["không", "một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín"];
+        int h = g / 100, t = g / 10 % 10, u = g % 10;
+        var w = new List<string>();
+        if (h > 0 || full) w.Add(d[h] + " trăm");
+        if (t > 1)
+        {
+            w.Add(d[t] + " mươi");
+            if (u > 0) w.Add(u == 1 ? "mốt" : u == 4 ? "tư" : u == 5 ? "lăm" : d[u]);
+        }
+        else if (t == 1)
+        {
+            w.Add("mười");
+            if (u > 0) w.Add(u == 5 ? "lăm" : d[u]);
+        }
+        else if (u > 0)
+        {
+            if (h > 0 || full) w.Add("linh");
+            w.Add(d[u]);
+        }
+        return string.Join(" ", w);
+    }
 
     // Định dạng phần trăm.
     public static string Pct(decimal v) => string.Format(Vi, "{0:0.#}%", v);

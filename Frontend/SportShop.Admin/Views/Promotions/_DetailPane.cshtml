@@ -179,7 +179,7 @@
         @foreach (var c in Model.Campaigns)
         {
             <a class="pm-notice" asp-controller="Promotions" asp-action="CampaignDetail" asp-route-id="@c.Id">
-                <span><b>@c.Title</b><small>@c.Channel · @c.Group · @c.Creator</small></span>
+                <span><b>@c.Title</b><small>@c.Channel · @c.Group · @c.Creator@(c.Sent && c.SentAt is DateTime at ? " · gửi " + Fmt.DateTimeS(at) : "")</small></span>
                 @Fmt.Cell(c.Sent ? "[g]Đã gửi" : "[x]Nháp")
             </a>
         }

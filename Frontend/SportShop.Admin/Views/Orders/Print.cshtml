@@ -1,0 +1,98 @@
+@model OrderDetailVm
+@{
+    // Mẫu in hóa đơn bán hàng khổ A4 (OrdersController.Print): trang riêng không dùng _Layout để bản in chỉ có hóa đơn.
+    Layout = null;
+    var M = Model.Order;
+    var c = Model.Customer;
+    bool cancelled = M.Status == "da_huy";
+    bool paid = M.PayStatus == "da_thanh_toan";
+    int no = 0;
+}
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8" />
+    <title>Hóa đơn @M.Code - SPORTSHOP</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="~/css/invoice-print.css" asp-append-version="true" />
+</head>
+<body>
+    <div class="inv-tools">
+        <button type="button" onclick="window.print()">In hóa đơn</button>
+        <button type="button" class="ghost" onclick="window.close()">Đóng</button>
+    </div>
+
+    <article class="inv">
+        @if (cancelled) { <div class="inv-stamp void">ĐÃ HỦY</div> }
+        else if (paid) { <div class="inv-stamp">ĐÃ THANH TOÁN</div> }
+
+        <header class="inv-head">
+            <div class="inv-shop">
+                <div class="inv-logo">SPORT<b>SHOP</b></div>
+                <div>Cửa hàng dụng cụ và trang phục thể thao</div>
+                <div>Địa chỉ: 128 Nguyễn Trãi, Quận 1, TP.HCM</div>
+                <div>Hotline: 1900 6868 · Email: support@sportshop.vn</div>
+            </div>
+            <dl class="inv-no">
+                <dt>Số hóa đơn</dt><dd><b>@M.Code</b></dd>
+                <dt>Mã đơn hàng</dt><dd>DH@(M.Id.ToString("D5"))</dd>
+                <dt>Ngày lập</dt><dd>@Fmt.DateTimeS(M.Date)</dd>
+            </dl>
+        </header>
+
+        <div class="inv-title">
+            <h1>@(M.Invoiced ? "HÓA ĐƠN BÁN HÀNG" : "PHIẾU ĐƠN HÀNG")</h1>
+            <p>Ngày @M.Date.ToString("dd") tháng @M.Date.ToString("MM") năm @M.Date.ToString("yyyy")</p>
+        </div>
+
+        <section class="inv-info">
+            <div><span>Khách hàng:</span><b>@c.FullName</b></div>
+            <div><span>Điện thoại:</span>@(string.IsNullOrEmpty(c.Phone) ? "-" : c.Phone)</div>
+            <div><span>Người nhận:</span>@M.Receiver · @M.ReceiverPhone</div>
+            <div><span>Hình thức thanh toán:</span>@M.PayMethod</div>
+            <div class="wide"><span>Địa chỉ giao hàng:</span>@M.Address</div>
+            <div><span>Đơn vị vận chuyển:</span>@M.Carrier@(string.IsNullOrEmpty(M.TrackingCode) ? "" : " · " + M.TrackingCode)</div>
+            <div><span>Nhân viên lập:</span>@Model.EmployeeName</div>
+            @if (M.CancelReason != null) { <div class="wide"><span>Lý do hủy:</span>@M.CancelReason</div> }
+        </section>
+
+        <table class="inv-lines">
+            <thead>
+                <tr><th class="c">STT</th><th>Tên hàng hóa</th><th class="r">SL</th><th class="r">Đơn giá</th><th class="r">Giảm giá</th><th class="r">Thành tiền</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var l in M.Lines)
+                {
+                    no++;
+                    <tr>
+                        <td class="c">@no</td>
+                        <td>@Model.VariantNames[l.VariantId]</td>
+                        <td class="r">@l.Qty</td>
+                        <td class="r">@Fmt.Money(l.Price)</td>
+                        <td class="r">@(l.Discount > 0 ? "-" + Fmt.Money(l.Discount) : "-")</td>
+                        <td class="r">@Fmt.Money(l.Amount)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        <div class="inv-sum">
+            <div><span>Cộng tiền hàng (@M.Quantity sản phẩm)</span><span>@Fmt.Money(M.Subtotal)</span></div>
+            <div><span>Giảm giá@(string.IsNullOrEmpty(M.Voucher) ? "" : " (" + M.Voucher + ")")</span><span>@(M.Discount > 0 ? "-" + Fmt.Money(M.Discount) : Fmt.Money(0))</span></div>
+            <div><span>Phí vận chuyển</span><span>@Fmt.Money(M.ShipFee)</span></div>
+            <div class="total"><span>TỔNG THANH TOÁN</span><span>@Fmt.Money(M.Total)</span></div>
+        </div>
+        <p class="inv-words"><span>Số tiền viết bằng chữ:</span> <i>@Fmt.MoneyWords(M.Total)</i></p>
+
+        <section class="inv-sign">
+            <div><b>Người mua hàng</b><small>(Ký, ghi rõ họ tên)</small><span class="name">@c.FullName</span></div>
+            <div><b>Người bán hàng</b><small>(Ký, ghi rõ họ tên)</small><span class="name">@(M.EmployeeId.HasValue ? Model.EmployeeName : "")</span></div>
+        </section>
+
+        <footer class="inv-foot">
+            Cảm ơn quý khách đã mua sắm tại SPORTSHOP! Vui lòng giữ hóa đơn để được đổi trả trong 30 ngày.
+        </footer>
+    </article>
+</body>
+</html>

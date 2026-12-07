@@ -30,10 +30,10 @@
             @Icons.Svg("shield-check", 22)
         </div>
         <div class="form-grid">
-            <label>Họ và tên<input name="fullName" value="@me.FullName" required /></label>
+            <label>Họ và tên<input name="fullName" value="@me.FullName" required maxlength="100" /></label>
             <label>Tên đăng nhập<input value="@me.Username" readonly /><small>Tên đăng nhập không thể thay đổi</small></label>
-            <label>Email<input name="email" type="email" value="@me.Email" required /></label>
-            <label>Số điện thoại<input name="phone" value="@me.Phone.Replace(" ", "")" inputmode="numeric" required /></label>
+            <label>Email<input name="email" type="email" value="@me.Email" required maxlength="100" /></label>
+            <label>Số điện thoại<input name="phone" value="@me.Phone.Replace(" ", "")" inputmode="numeric" required maxlength="10" /></label>
             <label>Ngày sinh<input name="birth" type="date" value="@me.Birth" max="@DateTime.Today.ToString("yyyy-MM-dd")" /></label>
             <label>Giới tính
                 <select name="gender">

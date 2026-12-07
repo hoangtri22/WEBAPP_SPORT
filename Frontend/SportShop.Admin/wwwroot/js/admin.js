@@ -36,10 +36,12 @@ document.addEventListener('click', function (e) {
 });
 
 var toastTimer;
-// Hiện thông báo nhỏ (toast); isError = true thì hiện kiểu lỗi và lâu hơn.
+// Hiện thông báo nhỏ (toast) ở góc phải, ngay dưới thanh trên cùng (.topbar) để không che thanh đó; isError = true thì hiện kiểu lỗi và lâu hơn.
 function showToast(msg, isError) {
     var t = document.getElementById('toast');
     if (!t) return;
+    var bar = document.querySelector('.topbar'), edge = bar ? bar.getBoundingClientRect().bottom : 0;
+    t.style.top = Math.max(0, edge) + 12 + 'px';
     t.textContent = msg;
     t.classList.toggle('error', !!isError);
     t.classList.add('show');
@@ -70,13 +72,58 @@ function postForm(url, data) {
             return { ok: false, message: 'Không kết nối được máy chủ, vui lòng thử lại.' };
         });
 }
-// Xử lý JSON trả về: thành công thì lưu thông báo vào sessionStorage và tải lại trang, thất bại thì hiện lỗi.
+// Xử lý JSON trả về: thành công thì đóng ngăn trượt, nạp lại nội dung bằng softRefresh() và hiện thông báo; nạp không được mới tải lại cả trang (thông báo giữ qua sessionStorage).
 function handleResult(res, onFail) {
     if (res.ok) {
-        try { sessionStorage.setItem('flash', res.message); } catch (e) { }
-        location.reload();
+        closeDrawer();
+        softRefresh().then(function () { showToast(res.message); }, function () {
+            try { sessionStorage.setItem('flash', res.message); } catch (e) { }
+            location.reload();
+        });
     } else if (onFail) onFail(res.message);
     else showToast(res.message, true);
+}
+// Đọc lại trang hiện tại bằng fetch rồi thay main.content và số trên menu trái, giữ vị trí cuộn, ô tìm kiếm và trang đang xem của bảng, thay cho location.reload() để trang không nháy, không nhảy lên đầu.
+function softRefresh() {
+    var main = document.querySelector('main.content');
+    if (!main) return Promise.reject(new Error('main'));
+    var tables = Array.prototype.map.call(main.querySelectorAll('.dtable'), function (card) { return card._state ? { q: card._state.q, page: card._state.page } : null; });
+    return fetch(location.href, { credentials: 'same-origin', cache: 'no-store' })
+        .then(function (r) { if (!r.ok || r.redirected) throw new Error('refresh'); return r.text(); })
+        .then(function (html) {
+            var doc = new DOMParser().parseFromString(html, 'text/html'), fresh = doc.querySelector('main.content');
+            if (!fresh) throw new Error('refresh');
+            var y = window.scrollY;
+            main.innerHTML = fresh.innerHTML;
+            var navNew = doc.querySelectorAll('.sidebar .nav-item'), navOld = document.querySelectorAll('.sidebar .nav-item');
+            if (navNew.length === navOld.length) navOld.forEach(function (a, i) { a.innerHTML = navNew[i].innerHTML; });
+            initDtables(main);
+            main.querySelectorAll('.dtable').forEach(function (card, i) {
+                var st = tables[i];
+                if (!st || !card._state) return;
+                var input = card.querySelector('.search input');
+                if (input) input.value = st.q;
+                card._state.q = st.q; card._state.page = st.page; card._render();
+            });
+            pagePlainTables(main);
+            runPageScripts(doc);
+            document.dispatchEvent(new CustomEvent('content-refreshed'));
+            window.scrollTo(0, y);
+        });
+}
+// Chạy lại các script riêng của trang (phần @section Scripts, nằm sau admin.js) trong bản HTML mới để gắn sự kiện cho nội dung vừa thay; file script đã nạp thì bỏ qua.
+function runPageScripts(doc) {
+    var after = false;
+    doc.querySelectorAll('body script').forEach(function (old) {
+        if (/\/js\/admin\.js/.test(old.getAttribute('src') || '')) { after = true; return; }
+        if (!after) return;
+        var src = old.getAttribute('src');
+        if (src && document.querySelector('script[src="' + src + '"]')) return;
+        var s = document.createElement('script');
+        if (src) s.src = src; else s.textContent = old.textContent;
+        document.body.appendChild(s);
+        if (!src) s.remove();
+    });
 }
 // Đọc lại chi tiết QLHD sau khi lưu; giữ khung, vị trí cuộn và trang sản phẩm đang xem.
 function refreshInvoiceDetail(detail, full) {
@@ -571,7 +618,7 @@ function drawPager(pagerEl, page, pages, go) {
     add('&rsaquo;', page + 1, page === pages);
 }
 
-// Phân trang các bảng .tbl không có thanh phân trang sẵn (trang Tổng quan, Báo cáo, Thống kê, trang chi tiết và khung xem nhanh): tối đa 15 hàng mỗi trang (bảng có data-pagesize thì theo số đó), không chạm bảng nhập liệu .mini trong form.
+// Phân trang bảng .tbl chưa có thanh phân trang (Tổng quan, Báo cáo, chi tiết, bảng Sản phẩm): 15 hàng mỗi trang hoặc data-pagesize, bỏ bảng .mini; hàng bị lọc ẩn không tính, trang lọc gọi table._repage().
 function pagePlainTables(root) {
     root.querySelectorAll('table.tbl:not(.mini)').forEach(function (table) {
         var pageSize = parseInt(table.dataset.pagesize, 10) || 15;
@@ -579,26 +626,32 @@ function pagePlainTables(root) {
         if (card && card.querySelector('.pager')) return;
         var body = table.tBodies[0];
         if (!body || body.rows.length <= pageSize) return;
-        var rows = Array.prototype.slice.call(body.rows);
-        var pages = Math.ceil(rows.length / pageSize);
+        var all = Array.prototype.slice.call(body.rows);
         var bar = document.createElement('div');
         bar.className = 'pager-bar';
         bar.innerHTML = '<span class="count"></span><div class="pager"></div>';
         var wrap = table.closest('.table-wrap, .table-scroll') || table;
         wrap.parentNode.insertBefore(bar, wrap.nextSibling);
-        // Hiện các hàng của trang được chọn và vẽ lại thanh phân trang.
+        // Hiện các hàng khớp bộ lọc thuộc trang được chọn và vẽ lại thanh phân trang theo số hàng khớp.
         function go(page) {
+            var rows = all.filter(function (tr) { return tr.style.display !== 'none'; });
+            var pages = Math.max(1, Math.ceil(rows.length / pageSize));
+            page = Math.min(page, pages);
             var from = (page - 1) * pageSize;
+            all.forEach(function (tr) { tr.hidden = true; });
             rows.forEach(function (tr, i) { tr.hidden = i < from || i >= from + pageSize; });
+            bar.hidden = rows.length <= pageSize;
             bar.querySelector('.count').textContent = 'Hiển thị ' + (from + 1) + '–' + Math.min(rows.length, from + pageSize) + ' trong ' + rows.length + ' kết quả';
             drawPager(bar.querySelector('.pager'), page, pages, go);
         }
+        table._repage = function () { go(1); };
         go(1);
     });
 }
 
-// Bảng dữ liệu (.dtable): tìm kiếm (SearchKit.matches), tìm kiếm nâng cao theo từng cột (SearchKit.advancedPanel) và phân trang ngay trên trình duyệt, không gọi máy chủ.
-document.querySelectorAll('.dtable').forEach(function (card) {
+// Bảng dữ liệu (.dtable): tìm kiếm (SearchKit.matches), tìm kiếm nâng cao theo từng cột (SearchKit.advancedPanel) và phân trang ngay trên trình duyệt, không gọi máy chủ; giữ state và render trên thẻ để softRefresh() khôi phục.
+function initDtables(root) {
+root.querySelectorAll('.dtable').forEach(function (card) {
     var pageSize = parseInt(card.dataset.pagesize, 10) || 15;
     var rows = Array.prototype.slice.call(card.querySelectorAll('tbody tr'));
     var search = card.querySelector('.search input');
@@ -607,6 +660,7 @@ document.querySelectorAll('.dtable').forEach(function (card) {
     var state = { q: '', page: 1 };
 
     if (!pagerEl) return;
+    card._state = state;
     var adv = SearchKit.advancedPanel(card, rows, function () { state.page = 1; render(); });
 
     if (search) search.addEventListener('input', function () { state.q = search.value; state.page = 1; render(); });
@@ -630,8 +684,11 @@ document.querySelectorAll('.dtable').forEach(function (card) {
 
         drawPager(pagerEl, state.page, pages, function (page) { state.page = page; render(); });
     }
+    card._render = render;
     render();
 });
+}
+initDtables(document);
 pagePlainTables(document);
 
 // Giữ vị trí cuộn: lưu vị trí menu trái và nội dung lúc rời trang; tải lại đúng trang đó (đổi tab, lọc, lưu) thì nội dung nằm yên, sang trang khác thì bắt đầu từ đầu trang.
@@ -651,6 +708,24 @@ pagePlainTables(document);
         } catch (e) { }
     });
 })();
+
+// Nút "In hóa đơn" (data-print-invoice) ở trang chi tiết đơn và khung xem nhanh: nạp mẫu in /Orders/Print vào iframe ẩn rồi gọi print(), để bản in chỉ có hóa đơn thay vì cả màn hình quản trị.
+document.addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-print-invoice]');
+    if (!btn || btn.disabled) return;
+    btn.disabled = true;
+    var frame = document.createElement('iframe');
+    frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+    frame.onload = function () {
+        btn.disabled = false;
+        try { frame.contentWindow.focus(); frame.contentWindow.print(); }
+        catch (err) { window.open(btn.dataset.printInvoice, '_blank'); }
+        setTimeout(function () { frame.remove(); }, 60000);
+    };
+    frame.onerror = function () { btn.disabled = false; showToast('Không tải được hóa đơn để in, vui lòng thử lại.', true); };
+    frame.src = btn.dataset.printInvoice;
+    document.body.appendChild(frame);
+});
 
 // Ctrl + K: đưa con trỏ vào ô tìm kiếm của trang.
 document.addEventListener('keydown', function (e) {
@@ -672,7 +747,8 @@ document.addEventListener('click', function (e) {
 
 // Xem nhanh dòng data-peek (màn hình từ 1200px): bấm dòng thì fetch trang chi tiết, lấy nội dung qua build() rồi hiện ở khung bên phải, bấm lại dòng đó thì đóng; dưới 1600px tự thu gọn menu trái.
 (function () {
-    var rows = document.querySelectorAll('tr[data-peek]:not([data-peek=""])');
+    var ROW = 'tr[data-peek]:not([data-peek=""])';
+    var rows = document.querySelectorAll(ROW);
     if (rows.length === 0) return;
     var wide = window.matchMedia('(min-width: 1200px)');
     var panel = document.createElement('aside');
@@ -800,11 +876,18 @@ document.addEventListener('click', function (e) {
                 })
                 .catch(function () { if (current === url) showToast('Không tải được chi tiết hóa đơn, vui lòng thử lại.', true); });
         };
-        rows.forEach(function (tr) {
-            tr.addEventListener('click', function (e) {
-                if (!wide.matches || e.ctrlKey || e.metaKey || e.target.closest('a, button, input, select, textarea, label') || String(window.getSelection())) return;
-                pick(tr);
-            });
+        document.addEventListener('click', function (e) {
+            var tr = e.target.closest(ROW);
+            if (!tr || master.contains(tr) || !wide.matches || e.ctrlKey || e.metaKey || e.target.closest('a, button, input, select, textarea, label') || String(window.getSelection())) return;
+            pick(tr);
+        });
+        // Sau softRefresh(): khung #mdDetail mới trống nên mở lại hóa đơn đang xem (hoặc dòng đầu nếu hóa đơn đó không còn).
+        document.addEventListener('content-refreshed', function () {
+            master = document.getElementById('mdDetail');
+            rows = document.querySelectorAll(ROW); cache = {};
+            if (!master || !rows.length || !wide.matches) return;
+            var again = Array.prototype.find.call(rows, function (r) { return r.getAttribute('data-peek') === current; }) || rows[0];
+            current = ''; pick(again);
         });
         if (wide.matches) { foldNav(); pick(rows[0]); }
         wide.addEventListener('change', function () {
@@ -814,13 +897,61 @@ document.addEventListener('click', function (e) {
         return;
     }
 
-    rows.forEach(function (tr) {
-        tr.addEventListener('click', function (e) {
-            if (!wide.matches || e.ctrlKey || e.metaKey || e.target.closest('a, button, input, select, textarea, label') || String(window.getSelection())) return;
-            if (tr.getAttribute('data-peek') === current && !panel.hidden) close(); else open(tr);
-        });
+    document.addEventListener('click', function (e) {
+        var tr = e.target.closest(ROW);
+        if (!tr || panel.contains(tr) || !wide.matches || e.ctrlKey || e.metaKey || e.target.closest('a, button, input, select, textarea, label') || String(window.getSelection())) return;
+        if (tr.getAttribute('data-peek') === current && !panel.hidden) close(); else open(tr);
+    });
+    // Sau softRefresh(): bỏ bản chi tiết đã lưu, khung đang mở thì tải lại dòng đó, dòng đã bị xóa thì đóng khung.
+    document.addEventListener('content-refreshed', function () {
+        rows = document.querySelectorAll(ROW); cache = {};
+        if (panel.hidden || !current) return;
+        var tr = Array.prototype.find.call(rows, function (r) { return r.getAttribute('data-peek') === current; });
+        if (!tr) { close(); return; }
+        current = ''; open(tr);
     });
     panel.addEventListener('click', function (e) { if (e.target.closest('.peek-close')) close(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !panel.hidden) close(); });
     wide.addEventListener('change', function () { if (!wide.matches) close(); });
+})();
+
+// Ô chữ có maxlength (trừ mật khẩu, tìm kiếm, chỉ đọc, ô trong vùng data-no-count) hiện dòng nhỏ "n/tối đa ký tự" ngay dưới, kể cả form tải sau; ô trong khung viền thì đặt dưới khung, ô trong hàng ngang thì bọc chung để không lệch cột.
+(function () {
+    var sel = 'input[maxlength]:not([type=password]):not([type=search]):not([type=hidden]):not([readonly]):not(.sf-text), textarea[maxlength]';
+    function attach(el) {
+        var max = parseInt(el.getAttribute('maxlength'), 10);
+        if (el.dataset.counted || !(max > 0) || el.closest('[data-no-count="1"]')) return;
+        el.dataset.counted = '1';
+        var c = document.createElement('small');
+        c.className = 'char-count';
+        function update() {
+            var n = el.value.length;
+            c.textContent = n.toLocaleString('vi-VN') + '/' + max.toLocaleString('vi-VN') + ' ký tự';
+            c.classList.toggle('full', n >= max);
+        }
+        el.addEventListener('input', update);
+        el.addEventListener('change', update);
+        var p = el.parentElement, ps = p && getComputedStyle(p);
+        var row = ps && ((ps.display.indexOf('flex') >= 0 && ps.flexDirection.indexOf('row') === 0) || (ps.display.indexOf('grid') >= 0 && ps.gridTemplateColumns.split(' ').length > 1));
+        if (row && parseFloat(ps.borderBottomWidth) > 0) p.insertAdjacentElement('afterend', c);
+        else if (row && p.querySelectorAll(':scope > :not([type=hidden])').length > 1) {
+            var w = document.createElement('span'), es = getComputedStyle(el);
+            w.className = 'char-wrap';
+            w.style.flex = es.flex;
+            w.style.gridColumn = es.gridColumnStart + ' / ' + es.gridColumnEnd;
+            el.insertAdjacentElement('beforebegin', w);
+            w.appendChild(el);
+            w.appendChild(c);
+        } else el.insertAdjacentElement('afterend', c);
+        update();
+    }
+    function scan(root) {
+        if (root.matches && root.matches(sel)) attach(root);
+        if (root.querySelectorAll) root.querySelectorAll(sel).forEach(attach);
+    }
+    scan(document);
+    new MutationObserver(function (list) {
+        list.forEach(function (m) { m.addedNodes.forEach(function (n) { if (n.nodeType === 1) scan(n); }); });
+    }).observe(document.body, { childList: true, subtree: true });
+    document.addEventListener('reset', function (e) { setTimeout(function () { e.target.querySelectorAll('[data-counted]').forEach(function (el) { el.dispatchEvent(new Event('change')); }); }); }, true);
 })();

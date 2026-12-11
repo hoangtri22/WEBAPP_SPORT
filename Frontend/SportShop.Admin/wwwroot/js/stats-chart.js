@@ -135,6 +135,14 @@
             };
         }
         var points = periodPoints(data.cols.slice(0, last));
+        // Tất cả sản phẩm: mỗi kỳ một cột doanh thu của dòng đang bấm, tên và tổng tiền của sản phẩm ghi ở dòng phụ.
+        if (kind === 'row') {
+            var one = data.rows[pick];
+            return {
+                type: 'columns', single: true, amount: true, sub: one.label + ' · ' + money(one.values[last]), points: points,
+                series: [{ name: one.label, color: SERIES[0], values: one.values.slice(0, last) }], tiles: []
+            };
+        }
         // Thu, chi, lợi nhuận: mỗi kỳ một nhóm 3 cột.
         if (kind === 'columns') {
             var unit = data.cols[0].split(' ')[0].toLowerCase().replace(/^\d+$/, 'năm'), profit = data.rows[2] ? data.rows[2].values[last] : 0;
@@ -288,13 +296,13 @@
         }, function () { tip.hidden = true; hover.setAttribute('visibility', 'hidden'); });
     }
 
-    // Biểu đồ cột nhóm: mỗi kỳ một nhóm, mỗi chuỗi một cột (khe 2px giữa các cột), số âm vẽ dưới mốc 0; chỉ một chuỗi thì ghi ▲/▼ % so kỳ trước trên đầu cột; cột mảnh dưới 9px thì chuyển sang drawStack().
+    // Biểu đồ cột nhóm: mỗi kỳ một nhóm, số âm vẽ dưới mốc 0; một chuỗi thì ghi ▲/▼ % so kỳ trước trên đầu cột, m.amount (tất cả sản phẩm) thì ghi số tiền; cột mảnh dưới 9px thì chuyển sang drawStack().
     function drawColumns(box, m) {
         var W = Math.max(box.clientWidth, 260), H = Math.max(box.clientHeight, 160), L = 58, R = 12, T = m.single ? 30 : 18, B = 34, n = m.points.length, k = m.series.length;
-        var all = [].concat.apply([], m.series.map(function (s) { return s.values; })), ys = ticks(Math.min.apply(null, all), Math.max.apply(null, all));
+        var all = [].concat.apply([], m.series.map(function (s) { return s.values; })), ys = ticks(Math.min.apply(null, all), Math.max.apply(null, all) || (m.amount ? 1e6 : 0));
         var slot0 = (W - L - R) / n;
         if (k > 1 && !m.compare && Math.min(slot0 * (k > 5 ? .9 : .74), k * 22) / k < 9 && all.every(function (v) { return v >= 0; })) { drawStack(box, m); return; }
-        var y0 = ys[0], y1 = ys[ys.length - 1], slot = (W - L - R) / n, gw = Math.min(slot * (k > 5 ? .9 : .74), k * (m.single ? 44 : 22)), bw = gw / k;
+        var y0 = ys[0], y1 = ys[ys.length - 1], slot = (W - L - R) / n, gw = Math.min(slot * (k > 5 ? .9 : .74), k * (m.amount ? 72 : m.single ? 44 : 22)), bw = gw / k;
         function Y(v) { return T + (y1 - v) * (H - T - B) / (y1 - y0 || 1); }
         var root = svg('svg', { 'class': 'sc-svg', width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, tabindex: 0, role: 'img', 'aria-label': m.sub + '. Số liệu đầy đủ ở bảng bên cạnh.' }, box);
         grid(root, ys, Y, L, W, R);
@@ -306,7 +314,11 @@
                 var d = barPath(gx + j * bw + 1, Math.max(bw - 2, 1), Y(s.values[i]), Y(0));
                 if (d) svg('path', { d: d, fill: s.color, 'class': 'sc-col' }, root);
             });
-            if (m.single && i > 0) {
+            if (m.amount) {
+                var a = m.series[0].values[i];
+                if (a > 0 && (slot >= 46 || a === Math.max.apply(null, all))) svg('text', { x: gx + gw / 2, y: Y(a) - 8, 'text-anchor': 'middle', 'class': 'sc-peak' }, root, compact(a));
+            }
+            else if (m.single && i > 0) {
                 var v = m.series[0].values[i], dd = delta(v, m.series[0].values[i - 1]);
                 if (dd.text) svg('text', { x: gx + gw / 2, y: Y(Math.max(v, 0)) - 8, 'text-anchor': 'middle', 'class': 'sc-delta ' + dd.cls }, root, dd.text);
             }
@@ -378,9 +390,22 @@
             });
             select.addEventListener('change', function () { choose(select.value); });
         }
+        // Bảng tất cả sản phẩm: mở trang xem sẵn dòng đầu (doanh thu cao nhất), bấm hoặc Enter / phím cách ở dòng nào thì vẽ dòng đó.
+        if (table.dataset.chart === 'row') {
+            pick = '0';
+            data.rows.forEach(function (r, i) {
+                r.tr.classList.add('sc-pickable');
+                r.tr.classList.toggle('sc-sel', i === 0);
+                r.tr.title = 'Xem biểu đồ';
+                r.tr.tabIndex = 0;
+                r.tr.addEventListener('click', function () { choose(String(i)); });
+                r.tr.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(String(i)); } });
+            });
+        }
         // Đổi đối tượng đang xem (top hoặc chỉ số dòng) rồi vẽ lại; dòng đang xem được tô trong bảng.
         function choose(v) {
-            pick = select.value = v;
+            pick = v;
+            select.value = v;
             data.rows.forEach(function (r, i) { r.tr.classList.toggle('sc-sel', String(i) === v); });
             render();
         }

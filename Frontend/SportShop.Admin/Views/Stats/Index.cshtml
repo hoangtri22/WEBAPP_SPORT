@@ -10,16 +10,18 @@
     string Cell(decimal v, StatCol c) => c.Pct ? Fmt.Pct(v) : c.Money ? Fmt.Money(v) : v.ToString("N0");
     // Giá trị gốc của ô cho wwwroot/js/stats-chart.js vẽ biểu đồ từ chính bảng này.
     string Raw(decimal v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
-    // Kiểu biểu đồ theo bảng (đều thấy được lên xuống): hóa đơn theo thời gian là đường, thu - chi theo kỳ là cột nhóm, loại sản phẩm là cột kỳ này so kỳ trước, nhân viên / khách hàng là cột nhóm Top 5 theo kỳ, sản phẩm là Top 10 (data-top).
-    string ChartOf(string key) => key switch { "range" => "time", "period" => "columns", "category" => "compare", _ => "pivot" };
+    // Kiểu biểu đồ theo bảng (đều thấy được lên xuống): hóa đơn theo thời gian là đường, thu - chi theo kỳ là cột nhóm, loại sản phẩm là cột kỳ này so kỳ trước, nhân viên / khách hàng là cột nhóm Top 5 theo kỳ, sản phẩm là Top 10 (data-top), tất cả sản phẩm là cột theo kỳ của dòng đang bấm.
+    string ChartOf(string key) => key switch { "range" => "time", "period" => "columns", "category" => "compare", "productall" => "row", _ => "pivot" };
+    string unitText = Model.Group switch { "year" => "năm", "quarter" => "quý", _ => "tháng" };
     // Tiêu đề biểu đồ của từng bảng.
-    string ChartTitle(StatTable t) => t.Key switch { "category" => "Doanh thu theo loại sản phẩm", "range" => "Doanh thu theo thời gian", "period" => "Thu, chi và lợi nhuận theo kỳ", "employee" => "Doanh thu nhân viên theo năm", "customer" => "Doanh thu khách hàng theo kỳ", "productq" => Model.Group switch { "year" => "Doanh thu sản phẩm theo năm", "quarter" => "Doanh thu sản phẩm theo quý", _ => "Doanh thu sản phẩm theo tháng" }, _ => "Doanh thu sản phẩm theo quý" };
+    string ChartTitle(StatTable t) => t.Key switch { "productall" => $"Doanh thu từng {unitText} của sản phẩm", "category" => "Doanh thu theo loại sản phẩm", "range" => "Doanh thu theo thời gian", "period" => "Thu, chi và lợi nhuận theo kỳ", "employee" => "Doanh thu nhân viên theo năm", "customer" => "Doanh thu khách hàng theo kỳ", "productq" => Model.Group switch { "year" => "Doanh thu sản phẩm theo năm", "quarter" => "Doanh thu sản phẩm theo quý", _ => "Doanh thu sản phẩm theo tháng" }, _ => "Doanh thu sản phẩm theo quý" };
     // Dòng chú thích cuối biểu đồ: đơn vị và thời gian.
     string ChartFoot(StatTable t) => $"Đơn vị: đồng · {Model.From:dd/MM/yyyy} – {Model.To:dd/MM/yyyy}";
     // Mô tả dưới tên bảng: khoảng ngày và số dòng.
     string TableSub(StatTable t) => t.Key switch
     {
         "productq" => $"Từ {Model.From:dd/MM/yyyy} đến {Model.To:dd/MM/yyyy} · 10 sản phẩm doanh thu cao nhất, chia theo {(Model.Group == "year" ? "năm" : Model.Group == "quarter" ? "quý" : "tháng")}",
+        "productall" => $"Từ {Model.From:dd/MM/yyyy} đến {Model.To:dd/MM/yyyy} · {t.Rows.Count:N0} sản phẩm của cửa hàng · bấm một dòng để xem biểu đồ",
         "customer" => $"Từ {Model.From:dd/MM/yyyy} đến {Model.To:dd/MM/yyyy} · 5 khách hàng chi nhiều nhất",
         "product" => $"Từ {Model.From:dd/MM/yyyy} đến {Model.To:dd/MM/yyyy} · {t.Rows.Count} sản phẩm doanh thu cao nhất, chia theo quý",
         _ => $"Từ {Model.From:dd/MM/yyyy} đến {Model.To:dd/MM/yyyy} · {t.Rows.Count:N0} dòng",
@@ -39,7 +41,6 @@
         "quarter" => quarterStart.AddMonths(-3 * (n - 1)),
         _ => new DateTime(today.Year, today.Month, 1).AddMonths(-(n - 1)),
     };
-    string unitText = Model.Group switch { "year" => "năm", "quarter" => "quý", _ => "tháng" };
     // Các mốc chọn nhanh theo kiểu xem: 3, 6, 9 tháng; 3, 6, 9 quý; 1, 2, 3 năm. Chưa chọn ngày thì trang đang ở mốc 3 kỳ mặc định.
     int[] quickCounts = Model.Group == "year" ? [1, 2, 3] : [3, 6, 9];
     var quick = quickCounts.Select(n => (Text: $"{n} {unitText}", From: StartOf(n), On: Model.DatesChosen ? Model.From == StartOf(n) && Model.To == today : n == 3)).ToList();
@@ -115,7 +116,6 @@
             </span>
         </div>
     </div>
-    <span class="sf-break" aria-hidden="true"></span>
     <button type="submit" class="btn-primary sf-go">Xem thống kê</button>
     <p class="sf-note">@kindText · @Model.From.ToString("dd/MM/yyyy") – @Model.To.ToString("dd/MM/yyyy") · so với kỳ trước @Model.PrevFrom.ToString("dd/MM/yyyy") – @Model.PrevTo.ToString("dd/MM/yyyy")</p>
 </form>
@@ -142,7 +142,7 @@
                     <p>@TableSub(t)</p>
                 </div>
                 <div class="table-scroll stat-tbox">
-                    <table class="tbl stat-tbl" data-chart="@ChartOf(t.Key)" data-top="@(t.Key is "productq" or "product" ? 10 : 5)" data-pagesize="@(t.Key == "range" ? 8 : null)" data-from="@query.from" data-to="@query.to">
+                    <table class="tbl stat-tbl" data-chart="@ChartOf(t.Key)" data-top="@(t.Key is "productq" or "product" ? 10 : 5)" data-pagesize="@(t.Key == "range" ? 8 : t.Key == "productall" ? 10 : null)" data-from="@query.from" data-to="@query.to">
                         <thead>
                             <tr>
                                 <th>@t.First</th>
@@ -179,7 +179,7 @@
             </div>
         </div>
         <div class="stat-right">
-            <section class="card pad stat-chart" aria-label="Biểu đồ: @t.Title">
+            <section class="card pad stat-chart@(t.Key == "productall" ? " sc-follow" : "")" aria-label="Biểu đồ: @t.Title">
                 <div class="chart-head">
                     <div><h3>@ChartTitle(t)</h3><p class="sc-sub"></p></div>
                     <select class="sf-input sc-pick" aria-label="Chọn đối tượng xem trên biểu đồ" hidden></select>

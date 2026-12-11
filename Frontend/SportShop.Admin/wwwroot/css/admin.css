@@ -601,8 +601,7 @@ body.peek-order-open .dtable .tbl .pill { padding: 4px 9px; gap: 5px; }
 .sf-label { color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
 .sf-input { min-height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font: inherit; font-size: 14px; color: var(--ink); }
 .sf-input:focus { outline: 0; border-color: var(--teal); box-shadow: 0 0 0 3px rgba(10, 130, 118, .12); }
-.stat-filter .sf-go { min-height: 40px; height: 40px; border-radius: 8px; }
-.stat-filter .sf-break { flex-basis: 100%; height: 0; margin-top: -6px; }
+.stat-filter .sf-go { min-height: 40px; height: 40px; margin-left: auto; border-radius: 8px; }
 .sf-note { flex-basis: 100%; margin: -6px 0 0; color: var(--muted); font-size: 13px; }
 .sf-quick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .sf-quick a { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border: 1px solid #d5dae1; border-radius: 999px; background: #fff; color: #374151; font-size: 13px; font-weight: 500; }
@@ -671,7 +670,7 @@ body.peek-order-open .dtable .tbl .pill { padding: 4px 9px; gap: 5px; }
     .stat-pair .stat-tbl td.num { font-variant-numeric: tabular-nums; }
     .stat-pair .stat-tbl th.num, .stat-pair .stat-tbl td.num { padding-left: 8px; padding-right: 8px; font-size: 13px; }
     .stat-pair .stat-tbl th.num:last-child, .stat-pair .stat-tbl td.num:last-child { padding-right: 14px; }
-    .stat-pair .stat-tbl th, .stat-pair .stat-tbl th.num { white-space: normal; vertical-align: bottom; line-height: 1.3; }
+    .stat-pair .stat-tbl th, .stat-pair .stat-tbl th.num { white-space: nowrap; vertical-align: bottom; line-height: 1.3; }
     .stat-pair .stat-tbl th:first-child, .stat-pair .stat-tbl td:first-child { position: sticky; left: 0; z-index: 1; min-width: 150px; background-color: #fff; background-clip: padding-box; }
     .stat-pair .stat-tbl th:first-child, .stat-pair .stat-tbl tfoot td:first-child { background-color: #f7f8fa; }
     .stat-pair .stat-tbl tbody tr:hover td:first-child { background-color: #fbfcfd; }
@@ -1056,6 +1055,7 @@ body.peek-open .tbl-customers .tbl .act svg { width: 14px; height: 14px; }
 .peek section.card:has([data-entity="care"]) > .table-wrap tbody td:nth-child(5)::before { content: "Hẹn lại: "; color: var(--muted); }
 
 .stat-pair .stat-chart .chart-head, .stat-pair .stat-chart .sc-tiles { display: none; }
+.stat-pair .stat-chart.sc-follow .chart-head { display: flex; }
 
 :root {
     --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px; --sp-8: 32px;

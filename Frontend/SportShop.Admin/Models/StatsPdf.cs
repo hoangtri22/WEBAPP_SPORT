@@ -71,7 +71,7 @@ public static class StatsPdf
             if (parts.Count == 1) break;
         }
         var chosen = Parts(cols.Count, bestMax);
-        if (bestZ < .5f || t.Key == "range")
+        if (bestZ < .5f || t.Key is "range" or "productall")
         {
             container.Column(col =>
             {
@@ -103,6 +103,7 @@ public static class StatsPdf
         h.Item().Text(t.Key switch
         {
             "productq" => $"Từ {vm.From:dd/MM/yyyy} đến {vm.To:dd/MM/yyyy} · 10 sản phẩm doanh thu cao nhất, chia theo {(vm.Group == "year" ? "năm" : vm.Group == "quarter" ? "quý" : "tháng")}",
+            "productall" => $"Từ {vm.From:dd/MM/yyyy} đến {vm.To:dd/MM/yyyy} · {t.Rows.Count:N0} sản phẩm của cửa hàng",
             "customer" => $"Từ {vm.From:dd/MM/yyyy} đến {vm.To:dd/MM/yyyy} · 5 khách hàng chi nhiều nhất",
             "product" => $"Từ {vm.From:dd/MM/yyyy} đến {vm.To:dd/MM/yyyy} · {t.Rows.Count} sản phẩm doanh thu cao nhất, chia theo quý",
             _ => $"Từ {vm.From:dd/MM/yyyy} đến {vm.To:dd/MM/yyyy} · {t.Rows.Count:N0} dòng",
@@ -192,6 +193,7 @@ public static class StatsPdf
         col.Item().Text(t.Key switch
         {
             "category" => "Doanh thu theo loại sản phẩm",
+            "productall" => "Tổng doanh thu tất cả sản phẩm",
             "range" => "Doanh thu theo thời gian",
             "period" => "Thu, chi và lợi nhuận theo kỳ",
             "employee" => "Doanh thu nhân viên theo năm",
@@ -235,6 +237,8 @@ public static class StatsPdf
             string unit = char.IsDigit(t.Cols[0].Name[0]) ? "năm" : t.Cols[0].Name.Split(' ')[0].ToLower(Vi);
             return new Chart(false, false, "Thu, chi và lợi nhuận từng " + unit, labels, t.Rows.Select((r, i) => new Chain(r.Label, Series[i], r.Values.Take(last).ToArray())).ToList());
         }
+        // Bản in không bấm chọn dòng được nên bảng tất cả sản phẩm vẽ cột tổng doanh thu theo kỳ.
+        if (t.Key == "productall") return new Chart(false, false, "Tổng của mọi sản phẩm trong bảng", labels, [new("Tổng cộng", Series[0], t.Total.Take(last).ToArray())]);
         int top = t.Key is "productq" or "product" ? 10 : 5;
         var ranked = t.Rows.OrderByDescending(r => r.Values[last]).Take(top).ToList();
         string first = t.First.ToLower(Vi);

@@ -226,6 +226,11 @@ public class StatsController(ShopData db) : Controller
             var cols = full.Cols;
             tables.Add(new StatTable("productq", $"Top 10 sản phẩm theo {unit}", "Sản phẩm", cols, top10,
                 Enumerable.Range(0, cols.Count).Select(i => top10.Sum(r => r.Values[i])).ToArray()));
+            // Toàn bộ sản phẩm của cửa hàng (ShopData.ReusedProducts, bỏ loại lưu trữ): sản phẩm chưa bán trong khoảng ngày vẫn có dòng 0đ ở cuối để thấy hàng không bán được.
+            var sold = full.Rows.Select(r => r.Label).ToHashSet();
+            var unsold = db.ReusedProducts.Where(p => p.Category != Catalog.ArchivedCategory && !sold.Contains(p.Name))
+                .Select(p => p.Name).Distinct().OrderBy(n => n).Select(n => new StatRow(n, new decimal[cols.Count]));
+            tables.Add(new StatTable("productall", $"Tất cả sản phẩm theo {unit}", "Sản phẩm", cols, [.. full.Rows, .. unsold], full.Total));
         }
         else if (Want("product"))
         {

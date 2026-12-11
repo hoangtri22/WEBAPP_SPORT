@@ -47,6 +47,6 @@
         </table>
     </div>
     <div class="sum">
-        <div class="total"><span>Tổng giá trị</span><span>@Fmt.Money(M.Total)</span></div>
+        <div class="total"><span>Tổng giá trị</span><span>@Fmt.Money(M.Total).TrimEnd('đ')<sup>đ</sup></span></div>
     </div>
 </section>

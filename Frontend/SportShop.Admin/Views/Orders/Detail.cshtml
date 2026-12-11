@@ -99,7 +99,7 @@ else
         <div><span>Tiền hàng</span><span>@Fmt.Money(M.Subtotal)</span></div>
         <div><span>Giảm giá</span><span>-@Fmt.Money(M.Discount)</span></div>
         <div><span>Phí vận chuyển</span><span>@Fmt.Money(M.ShipFee)</span></div>
-        <div class="total"><span>Tổng thanh toán</span><span>@Fmt.Money(M.Total)</span></div>
+        <div class="total"><span>Tổng thanh toán</span><span>@Fmt.Money(M.Total).TrimEnd('đ')<sup>đ</sup></span></div>
     </div>
 </section>
 @if (isInvoicePage)

@@ -851,14 +851,15 @@ document.addEventListener('click', function (e) {
 
     // Trang Master-Sub (.md-split, Quản lý hóa đơn): bấm dòng thì tải trang chi tiết (data-peek), lấy nội dung qua build() rồi hiện ở khung cố định #mdDetail thay cho khung xem nhanh.
     var master = document.getElementById('mdDetail');
-    // Sắp lại khung chi tiết hóa đơn: "Chi tiết đơn hàng" lên đầu, rồi "Vận chuyển / Cập nhật trạng thái", "Thông tin đơn hàng" xuống cuối.
+    // Sắp lại khung chi tiết: "Chi tiết đơn hàng" lên đầu, "Thông tin đơn hàng" xuống cuối; phiếu nhập thì đưa "Chi tiết phiếu nhập" lên đầu, các khối còn lại giữ thứ tự.
     function arrange(html) {
         if (!html) return html;
         var box = document.createElement('div'); box.innerHTML = html;
         var grid = box.querySelector('.grid2'), detail = box.querySelector(':scope > section.card');
         var title = detail && detail.querySelector('.card-title');
-        if (!grid || !detail || grid.children.length < 2 || !title || title.textContent.trim() !== 'Chi tiết đơn hàng') return html;
-        grid.appendChild(grid.children[0]);
+        var name = title ? title.textContent.trim() : '', isOrder = name === 'Chi tiết đơn hàng';
+        if (!grid || !detail || grid.children.length < 2 || !(isOrder || name === 'Chi tiết phiếu nhập')) return html;
+        if (isOrder) grid.appendChild(grid.children[0]);
         grid.parentNode.insertBefore(detail, grid);
         return box.innerHTML;
     }

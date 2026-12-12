@@ -67,10 +67,14 @@
                                 <div class="lines-total">Tạm tính: <b class="js-lines-total">0đ</b></div>
                                 <template class="line-tpl">
                                     <div class="line">
-                                        <select name="dong_bien_the" class="js-variant">
-                                            <option value="">-- Chọn sản phẩm --</option>
-                                            @foreach (var o in Model.Options("lookup:bienthe")) { <option value="@o.Value" data-info="@o.Data">@o.Label</option> }
-                                        </select>
+                                        <div class="p-pick">
+                                            <input type="text" class="p-pick-input" placeholder="Nhập mã (SP001, BT012) hoặc tên sản phẩm…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-label="Tìm sản phẩm theo mã hoặc tên" />
+                                            <ul class="p-pick-list" role="listbox" hidden></ul>
+                                            <select name="dong_bien_the" class="js-variant" hidden>
+                                                <option value="">-- Chọn sản phẩm --</option>
+                                                @foreach (var o in Model.Options("lookup:bienthe")) { <option value="@o.Value" data-info="@o.Data" data-code="BT@(o.Value.PadLeft(3, '0'))">@o.Label</option> }
+                                            </select>
+                                        </div>
                                         <input type="number" name="dong_so_luong" class="js-qty" min="1" value="1" aria-label="Số lượng" />
                                         <span class="line-amount">0đ</span>
                                         <button type="button" class="act js-remove-line" title="Bỏ dòng">@Icons.Svg("trash", 16)</button>

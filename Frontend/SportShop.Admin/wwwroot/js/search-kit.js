@@ -85,7 +85,7 @@ var SearchKit = (function () {
         return fold(raw) === fold(value);
     }
 
-    // Dựng hàng nút lọc theo spec: mỗi ô mở bảng chọn có công tắc Ẩn (Không), "Tùy chọn khác" chọn Và / Hoặc, btn mở bộ lọc đã lưu.
+    // Dựng hàng nút lọc theo spec, ẩn sẵn sau nút Bộ lọc nâng cao: mỗi ô mở bảng chọn có công tắc Ẩn (Không), "Tùy chọn khác" chọn Và / Hoặc, btn mở bộ lọc đã lưu.
     function filterPanel(btn, panel, items, spec, onChange) {
         var fields = spec.fields || [], quick = spec.quick || [];
         var listKey = 'advfilters:' + spec.id, lastKey = 'advfilter:' + spec.id;
@@ -103,7 +103,22 @@ var SearchKit = (function () {
         var bar = document.createElement('div');
         bar.className = 'fl-bar';
         panel.appendChild(row); panel.appendChild(bar);
+        row.id = (panel.id || 'fl-' + spec.id.replace(/[^A-Za-z0-9_-]/g, '-')) + '-row';
+        row.hidden = true;
+        var toggleBtn = document.createElement('button');
+        toggleBtn.type = 'button';
+        toggleBtn.className = 'btn-outline fl-toggle';
+        toggleBtn.setAttribute('aria-expanded', 'false');
+        toggleBtn.setAttribute('aria-controls', row.id);
+        btn.parentNode.insertBefore(toggleBtn, btn);
+        // Nút "Bộ lọc nâng cao": mở / đóng hàng ô lọc (mặc định đóng để không chiếm chỗ); số trên nút là điều kiện đang bật khi hàng đang đóng.
+        toggleBtn.addEventListener('click', function () {
+            row.hidden = !row.hidden;
+            if (row.hidden) closeFloat();
+            drawToggle();
+        });
         btn.classList.add('fl-saved-btn');
+        btn.title = 'Bộ lọc đã lưu';
         btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg> Bộ lọc đã lưu';
 
         // Thoát ký tự HTML.
@@ -189,8 +204,18 @@ var SearchKit = (function () {
             return (s.not ? (f.kind === 'select' ? 'trừ ' : f.kind === 'text' ? 'không có ' : 'ngoài ') : '') + t;
         }
 
-        // Vẽ lại hàng nút lọc và dòng kết quả theo trạng thái hiện tại.
+        // Nhãn nút Bộ lọc nâng cao: trạng thái mở / đóng và số điều kiện đang bật.
+        function drawToggle() {
+            var n = count();
+            toggleBtn.classList.toggle('open', !row.hidden);
+            toggleBtn.classList.toggle('has', n > 0);
+            toggleBtn.setAttribute('aria-expanded', row.hidden ? 'false' : 'true');
+            toggleBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg> ' +
+                (row.hidden ? 'Bộ lọc nâng cao' : 'Ẩn bộ lọc') + (n ? ' <b class="fl-badge">' + n + '</b>' : '');
+        }
+        // Vẽ lại hàng nút lọc, nút Bộ lọc nâng cao và dòng kết quả theo trạng thái hiện tại.
         function draw() {
+            drawToggle();
             row.innerHTML = '';
             quick.forEach(function (q) {
                 var b = document.createElement('button');

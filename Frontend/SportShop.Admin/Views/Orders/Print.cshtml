@@ -1,25 +1,27 @@
 @model OrderDetailVm
 @{
-    // Mẫu in hóa đơn bán hàng khổ A4 (OrdersController.Print): trang riêng không dùng _Layout để bản in chỉ có hóa đơn.
+    // Mẫu in A4 (OrdersController.Print) không dùng _Layout để bản in chỉ có phiếu; asOrder in "ĐƠN HÀNG" cho trang Đơn hàng, còn lại in "HÓA ĐƠN BÁN HÀNG".
     Layout = null;
     var M = Model.Order;
     var c = Model.Customer;
     bool cancelled = M.Status == "da_huy";
     bool paid = M.PayStatus == "da_thanh_toan";
     int no = 0;
+    bool asOrder = ViewBag.AsOrder == true;
+    var docName = asOrder ? "đơn hàng" : "hóa đơn";
 }
 <!DOCTYPE html>
 <html lang="vi">
 <head>
     <meta charset="utf-8" />
-    <title>Hóa đơn @M.Code - SPORTSHOP</title>
+    <title>@(asOrder ? $"Đơn hàng DH{M.Id:D5}" : $"Hóa đơn {M.Code}") - SPORTSHOP</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="~/css/invoice-print.css" asp-append-version="true" />
 </head>
 <body>
     <div class="inv-tools">
-        <button type="button" onclick="window.print()">In hóa đơn</button>
+        <button type="button" onclick="window.print()">In @docName</button>
         <button type="button" class="ghost" onclick="window.close()">Đóng</button>
     </div>
 
@@ -35,14 +37,22 @@
                 <div>Hotline: 1900 6868 · Email: support@sportshop.vn</div>
             </div>
             <dl class="inv-no">
-                <dt>Số hóa đơn</dt><dd><b>@M.Code</b></dd>
-                <dt>Mã đơn hàng</dt><dd>DH@(M.Id.ToString("D5"))</dd>
-                <dt>Ngày lập</dt><dd>@Fmt.DateTimeS(M.Date)</dd>
+                @if (asOrder)
+                {
+                    <dt>Mã đơn hàng</dt><dd><b>DH@(M.Id.ToString("D5"))</b></dd>
+                    <dt>Ngày đặt</dt><dd>@Fmt.DateTimeS(M.Date)</dd>
+                }
+                else
+                {
+                    <dt>Số hóa đơn</dt><dd><b>@M.Code</b></dd>
+                    <dt>Mã đơn hàng</dt><dd>DH@(M.Id.ToString("D5"))</dd>
+                    <dt>Ngày lập</dt><dd>@Fmt.DateTimeS(M.Date)</dd>
+                }
             </dl>
         </header>
 
         <div class="inv-title">
-            <h1>@(M.Invoiced ? "HÓA ĐƠN BÁN HÀNG" : "PHIẾU ĐƠN HÀNG")</h1>
+            <h1>@(asOrder ? "ĐƠN HÀNG" : M.Invoiced ? "HÓA ĐƠN BÁN HÀNG" : "PHIẾU ĐƠN HÀNG")</h1>
             <p>Ngày @M.Date.ToString("dd") tháng @M.Date.ToString("MM") năm @M.Date.ToString("yyyy")</p>
         </div>
 
@@ -91,7 +101,7 @@
         </section>
 
         <footer class="inv-foot">
-            Cảm ơn quý khách đã mua sắm tại SPORTSHOP! Vui lòng giữ hóa đơn để được đổi trả trong 30 ngày.
+            Cảm ơn quý khách đã mua sắm tại SPORTSHOP! Vui lòng giữ @docName để được đổi trả trong 30 ngày.
         </footer>
     </article>
 </body>

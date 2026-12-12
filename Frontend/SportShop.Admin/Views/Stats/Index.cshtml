@@ -10,24 +10,26 @@
     string Cell(decimal v, StatCol c) => c.Pct ? Fmt.Pct(v) : c.Money ? Fmt.Money(v) : v.ToString("N0");
     // Giá trị gốc của ô cho wwwroot/js/stats-chart.js vẽ biểu đồ từ chính bảng này.
     string Raw(decimal v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
-    // Kiểu biểu đồ theo bảng (đều thấy được lên xuống): hóa đơn theo thời gian là đường, thu - chi theo kỳ là cột nhóm, loại sản phẩm là cột kỳ này so kỳ trước, nhân viên / khách hàng là cột nhóm Top 5 theo kỳ, sản phẩm là Top 10 (data-top), tất cả sản phẩm là cột theo kỳ của dòng đang bấm.
+    // Kiểu biểu đồ theo bảng: hóa đơn theo thời gian là đường, thu - chi là cột nhóm, loại sản phẩm so kỳ trước, nhân viên / khách hàng cột nhóm Top 5, Top 5 sản phẩm cột dọc (data-topbar), tất cả sản phẩm cột theo kỳ của dòng đang bấm.
     string ChartOf(string key) => key switch { "range" => "time", "period" => "columns", "category" => "compare", "productall" => "row", _ => "pivot" };
     string unitText = Model.Group switch { "year" => "năm", "quarter" => "quý", _ => "tháng" };
     // Tiêu đề biểu đồ của từng bảng.
-    string ChartTitle(StatTable t) => t.Key switch { "productall" => $"Doanh thu từng {unitText} của sản phẩm", "category" => "Doanh thu theo loại sản phẩm", "range" => "Doanh thu theo thời gian", "period" => "Thu, chi và lợi nhuận theo kỳ", "employee" => "Doanh thu nhân viên theo năm", "customer" => "Doanh thu khách hàng theo kỳ", "productq" => Model.Group switch { "year" => "Doanh thu sản phẩm theo năm", "quarter" => "Doanh thu sản phẩm theo quý", _ => "Doanh thu sản phẩm theo tháng" }, _ => "Doanh thu sản phẩm theo quý" };
+    string ChartTitle(StatTable t) => t.Key switch { "productall" => $"Doanh thu từng {unitText} của sản phẩm", "category" => "Doanh thu theo loại sản phẩm", "range" => "Doanh thu theo thời gian", "period" => "Thu, chi và lợi nhuận theo kỳ", "employee" => "Doanh thu nhân viên theo năm", "customer" => "Doanh thu khách hàng theo kỳ", "productq" or "product" => $"Top {StatsController.TopProducts} sản phẩm theo doanh thu", _ => t.Title };
     // Dòng chú thích cuối biểu đồ: đơn vị và thời gian.
     string ChartFoot(StatTable t) => $"Đơn vị: đồng · {Model.From:dd/MM/yyyy} – {Model.To:dd/MM/yyyy}";
     // Mô tả dưới tên bảng: khoảng ngày và số dòng.
     string TableSub(StatTable t) => t.Key switch
     {
-        "productq" => $"Từ {Model.From:dd/MM/yyyy} đến {Model.To:dd/MM/yyyy} · 10 sản phẩm doanh thu cao nhất, chia theo {(Model.Group == "year" ? "năm" : Model.Group == "quarter" ? "quý" : "tháng")}",
+        "productq" => $"Từ {Model.From:dd/MM/yyyy} đến {Model.To:dd/MM/yyyy} · {StatsController.TopProducts} sản phẩm doanh thu cao nhất, chia theo {(Model.Group == "year" ? "năm" : Model.Group == "quarter" ? "quý" : "tháng")}",
         "productall" => $"Từ {Model.From:dd/MM/yyyy} đến {Model.To:dd/MM/yyyy} · {t.Rows.Count:N0} sản phẩm của cửa hàng · bấm một dòng để xem biểu đồ",
         "customer" => $"Từ {Model.From:dd/MM/yyyy} đến {Model.To:dd/MM/yyyy} · 5 khách hàng chi nhiều nhất",
         "product" => $"Từ {Model.From:dd/MM/yyyy} đến {Model.To:dd/MM/yyyy} · {t.Rows.Count} sản phẩm doanh thu cao nhất, chia theo quý",
         _ => $"Từ {Model.From:dd/MM/yyyy} đến {Model.To:dd/MM/yyyy} · {t.Rows.Count:N0} dòng",
     };
     bool byYear = Model.Kind == "product";
-    int? yearArg = null;
+    int? yearArg = Model.YearMode ? Model.Year : null;
+    // Các năm có thể chọn khi Xem theo Quý: từ năm của hóa đơn đầu tiên đến năm nay.
+    var yearChoices = Enumerable.Range(Model.FirstYear, Math.Max(DateTime.Today.Year, Model.FirstYear) - Model.FirstYear + 1).Reverse().ToList();
     // Ô tăng / giảm của bảng loại sản phẩm: so doanh thu (cột 1) với kỳ trước (cột 3).
     (string Text, string Cls) Growth(decimal cur, decimal old) => old == 0 ? ("—", "muted") : ($"{(cur >= old ? "+" : "")}{((cur - old) / old * 100).ToString("0.#", vi)}%", cur >= old ? "up" : "down");
     // Đường dẫn trang với khoảng ngày from – to (null là giữ như hiện tại) và nhóm kỳ g.
@@ -43,26 +45,37 @@
     };
     // Các mốc chọn nhanh theo kiểu xem: 3, 6, 9 tháng; 3, 6, 9 quý; 1, 2, 3 năm. Chưa chọn ngày thì trang đang ở mốc 3 kỳ mặc định.
     int[] quickCounts = Model.Group == "year" ? [1, 2, 3] : [3, 6, 9];
-    var quick = quickCounts.Select(n => (Text: $"{n} {unitText}", From: StartOf(n), On: Model.DatesChosen ? Model.From == StartOf(n) && Model.To == today : n == 3)).ToList();
+    var quick = quickCounts.Select(n => (Text: $"{n} {unitText}", From: StartOf(n), On: Model.DatesChosen ? Model.From == StartOf(n) && Model.To == today : n == 3 && !Model.YearMode)).ToList();
     bool customOn = Model.DatesChosen && !quick.Any(q => q.On);
     // Số tháng / quý / năm mà khoảng Từ ngày – Đến ngày trải qua (cũng là số cột của biểu đồ theo kỳ), để nút "Tự nhập" vẫn cho biết đang xem mấy kỳ.
     int PeriodIndex(DateTime d) => Model.Group switch { "year" => d.Year, "quarter" => d.Year * 4 + (d.Month - 1) / 3, _ => d.Year * 12 + d.Month - 1 };
     int customCount = Math.Max(1, PeriodIndex(Model.To) - PeriodIndex(Model.From) + 1);
     // Nhãn ngắn trên thanh tab; tên đầy đủ của loại báo cáo vẫn dùng cho ghi chú bộ lọc, bản in và PDF.
-    string TabText(string key, string text) => key switch { "employee" => "Theo nhân viên", "product" => "Theo sản phẩm", _ => text };
+    string TabText(string key, string text) => key switch { "employee" => "Theo nhân viên", "product" => "Theo sản phẩm", "customer" => "Theo khách hàng", _ => text };
+    // Icon của từng tab loại báo cáo trên thanh tab.
+    string TabIcon(string key) => key switch { "all" => "layout-dashboard", "employee" => "user", "customer" => "users", _ => "package" };
+    string[] kpiIcons = ["circle-dollar-sign", "trending-up", "shopping-cart", "file-text"];
+    // Màu của tab Báo cáo tổng hợp, khớp OV và SERIES trong wwwroot/js/stats-chart.js: doanh thu, lợi nhuận gộp; hạng Vàng, Bạc, Thường; các loại sản phẩm trên biểu đồ tròn.
+    string[] OvColors = ["#2f6fd6", "#0e9384"];
+    string[] TierColors = ["#d4a017", "#94a3b8", "#2f6fd6"];
+    string[] CatColors = ["#2f6fd6", "#0e9384", "#e8730c", "#8b5cf6", "#e0457b", "#a16207", "#0891b2", "#65a30d", "#64748b", "#c026d3"];
+    string resetUrl = Url.Action("Index", new { kind = Model.Kind })!;
     bool byQty = Model.TopSort == "qty";
     decimal topMax = Model.Top.Count == 0 ? 1 : Math.Max(1, byQty ? Model.Top.Max(p => p.Qty) : Model.Top.Max(p => p.Revenue));
 }
-<div class="page-head stat-head">
-    <div>
-        <div class="stat-crumb">Thống kê / Doanh thu</div>
-        <h1 class="page-title">Thống kê doanh thu</h1>
-        <p class="page-sub">Theo hóa đơn đã xuất · cập nhật @DateTime.Now.ToString("dd/MM/yyyy HH:mm")</p>
+<div class="page-head stat-head" data-fold-nav>
+    <div class="stat-brand">
+        <span class="stat-logo">@Icons.Svg("trending-up", 20)</span>
+        <div>
+            <h1 class="page-title">Thống kê doanh thu</h1>
+            <p class="page-sub">Theo hóa đơn đã xuất · cập nhật @DateTime.Now.ToString("dd/MM/yyyy HH:mm")</p>
+        </div>
     </div>
     <div class="head-actions stat-actions">
+        <a class="btn-ghost" href="@resetUrl" title="Đặt lại bộ lọc mặc định">@Icons.Svg("rotate-ccw", 16) Đặt lại</a>
         <button type="button" class="btn-outline" onclick="window.print()">@Icons.Svg("printer", 18) In báo cáo</button>
         <a class="btn-outline" asp-action="Pdf" asp-route-from="@linkFrom" asp-route-to="@linkTo" asp-route-kind="@Model.Kind" asp-route-group="@Model.Group" asp-route-year="@yearArg">@Icons.Svg("download", 18) Tải PDF</a>
-        <a class="btn-primary" asp-action="Export" asp-route-from="@linkFrom" asp-route-to="@linkTo" asp-route-kind="@Model.Kind" asp-route-group="@Model.Group" asp-route-year="@yearArg">@Icons.Svg("download", 18) Xuất Excel</a>
+        <a class="btn-primary stat-excel" asp-action="Export" asp-route-from="@linkFrom" asp-route-to="@linkTo" asp-route-kind="@Model.Kind" asp-route-group="@Model.Group" asp-route-year="@yearArg">@Icons.Svg("download", 18) Xuất Excel</a>
     </div>
 </div>
 
@@ -73,36 +86,50 @@
     <p>Ngày lập: @DateTime.Now.ToString("dd/MM/yyyy HH:mm")</p>
 </div>
 
-<nav class="stat-tabs" role="tablist" aria-label="Loại báo cáo">
-    @foreach (var k in StatsController.KindList)
-    {
-        <a role="tab" class="@(k.Key == Model.Kind ? "active" : "")" aria-selected="@(k.Key == Model.Kind ? "true" : "false")" asp-action="Index" asp-route-kind="@k.Key" asp-route-from="@linkFrom" asp-route-to="@linkTo" asp-route-group="@Model.Group" asp-route-top="@Model.TopSort">@TabText(k.Key, k.Text)</a>
-    }
-</nav>
-
 <form class="card stat-filter" method="get" asp-action="Index" onsubmit="this.querySelectorAll('input[data-auto=&quot;1&quot;]').forEach(function (i) { if (i.value === i.defaultValue) i.disabled = true; })">
     <input type="hidden" name="kind" value="@Model.Kind" />
     <input type="hidden" name="top" value="@Model.TopSort" />
     <input type="hidden" name="group" value="@Model.Group" />
-    <label class="sf-field">
-        <span class="sf-label">Từ ngày</span>
-        <input class="sf-input" type="date" name="from" value="@query.from" data-auto="@(Model.DatesChosen ? null : "1")" />
-    </label>
-    <label class="sf-field">
-        <span class="sf-label">Đến ngày</span>
-        <input class="sf-input" type="date" name="to" value="@query.to" data-auto="@(Model.DatesChosen ? null : "1")" />
-    </label>
-    <div class="sf-field">
-        <span class="sf-label">Xem theo</span>
-        <div class="sf-quick">
-            @foreach (var g in new[] { ("month", "Tháng"), ("quarter", "Quý"), ("year", "Năm") })
-            {
-                <a class="@(Model.Group == g.Item1 ? "on" : "")" href="@Link(null, null, g.Item1)">@g.Item2</a>
-            }
+    @if (Model.YearMode)
+    {
+        <input type="hidden" name="year" value="@Model.Year" />
+    }
+    <div class="sf-row">
+        <div class="sf-group">
+            <span class="sf-cap">@Icons.Svg("sliders", 14) Chế độ xem:</span>
+            <div class="sf-seg" role="group" aria-label="Xem theo">
+                @foreach (var g in new[] { ("month", "Theo tháng", "calendar"), ("quarter", "Theo quý", "layout-grid"), ("year", "Theo năm", "calendar-clock") })
+                {
+                    <a class="@(Model.Group == g.Item1 ? "on" : "")" href="@Link(null, null, g.Item1)">@Icons.Svg(g.Item3, 14) @g.Item2</a>
+                }
+            </div>
+        </div>
+        <div class="sf-group">
+        @if (Model.Group == "quarter")
+        {
+            <label class="sf-group">
+                <span class="sf-cap">@Icons.Svg("calendar", 14) Năm (Quý 1 – Quý 4):</span>
+                <select class="sf-select" aria-label="Chọn năm xem đủ 4 quý" onchange="if (this.value) location.href = this.value">
+                    @if (!Model.YearMode) { <option value="" selected>Chọn năm</option> }
+                    @foreach (var y in yearChoices)
+                    {
+                        <option value="@Url.Action("Index", new { kind = Model.Kind, group = "quarter", top = Model.TopSort, year = y })" selected="@(Model.YearMode && Model.Year == y)">Năm @y</option>
+                    }
+                </select>
+            </label>
+        }
+            <span class="sf-pill" title="So với kỳ trước @Model.PrevFrom.ToString("dd/MM/yyyy") – @Model.PrevTo.ToString("dd/MM/yyyy")"><b>@kindText</b> • @Model.From.ToString("dd/MM/yyyy") – @Model.To.ToString("dd/MM/yyyy") <span class="sf-prev">· so với kỳ trước @Model.PrevFrom.ToString("dd/MM/yyyy") – @Model.PrevTo.ToString("dd/MM/yyyy")</span></span>
         </div>
     </div>
-    <div class="sf-field">
-        <span class="sf-label">Chọn nhanh</span>
+    <div class="sf-row sf-row2">
+        <div class="sf-group">
+            <span class="sf-cap">Khoảng ngày:</span>
+            <div class="sf-range">
+                <input class="sf-date" type="date" name="from" value="@query.from" aria-label="Từ ngày" data-auto="@(Model.DatesChosen ? null : "1")" />
+                <span aria-hidden="true">→</span>
+                <input class="sf-date" type="date" name="to" value="@query.to" aria-label="Đến ngày" data-auto="@(Model.DatesChosen ? null : "1")" />
+            </div>
+        </div>
         <div class="sf-quick" aria-label="Chọn nhanh khoảng thời gian">
             @foreach (var q in quick)
             {
@@ -115,22 +142,251 @@
                 <button type="button" class="btn-outline js-custom-apply">Áp dụng</button>
             </span>
         </div>
+        <div class="sf-actions">
+            <button type="submit" class="btn-dark sf-go">@Icons.Svg("sliders", 14) Lọc dữ liệu</button>
+            <a class="btn-outline sf-reset" href="@resetUrl">@Icons.Svg("rotate-ccw", 14) Đặt lại</a>
+        </div>
     </div>
-    <button type="submit" class="btn-primary sf-go">Xem thống kê</button>
-    <p class="sf-note">@kindText · @Model.From.ToString("dd/MM/yyyy") – @Model.To.ToString("dd/MM/yyyy") · so với kỳ trước @Model.PrevFrom.ToString("dd/MM/yyyy") – @Model.PrevTo.ToString("dd/MM/yyyy")</p>
 </form>
 
-<div class="stat-kpis">
-    @foreach (var k in Model.Kpis)
+<div class="card stat-board">
+<nav class="stat-tabs" role="tablist" aria-label="Loại báo cáo">
+    @foreach (var k in StatsController.TabKinds.Select(key => StatsController.KindList.First(x => x.Key == key)))
     {
-        <div class="stat-kpi">
-            <span class="sk-label">@k.Label</span>
+        bool on = k.Key == Model.Kind || (k.Key == "all" && !StatsController.TabKinds.Contains(Model.Kind));
+        <a role="tab" class="@(on ? "active" : "")" aria-selected="@(on ? "true" : "false")" asp-action="Index" asp-route-kind="@k.Key" asp-route-from="@linkFrom" asp-route-to="@linkTo" asp-route-group="@Model.Group" asp-route-top="@Model.TopSort" asp-route-year="@yearArg">@Icons.Svg(TabIcon(k.Key), 16) @TabText(k.Key, k.Text)</a>
+    }
+</nav>
+<div class="stat-body">
+
+@if (Model.Kind is not ("employee" or "customer"))
+{
+<div class="stat-kpis">
+    @for (int ki = 0; ki < Model.Kpis.Count; ki++)
+    {
+        var k = Model.Kpis[ki];
+        bool pill = k.Cls is "up" or "down" && k.Note.Contains('%');
+        <div class="stat-kpi@(ki == 0 ? " lead" : "")">
+            <div class="sk-top">
+                <span class="sk-label">@k.Label</span>
+                <span class="sk-ic sk-ic@(ki)">@Icons.Svg(kpiIcons[ki % kpiIcons.Length], 17)</span>
+            </div>
             <span class="sk-val">@k.Value</span>
-            <span class="sk-note @k.Cls">@k.Note</span>
+            <span class="sk-note @k.Cls@(pill ? " pill-note" : "")">@k.Note</span>
         </div>
     }
 </div>
+}
 
+@if (Model.Kind == "all")
+{
+    var ov = Model.Tables.First(t => t.Key == "overview");
+    var catT = Model.Tables.First(t => t.Key == "category");
+    decimal catSum = catT.Rows.Sum(r => r.Values[1]);
+    <section class="ov-grid">
+        <div class="card ov-card">
+            <div class="ov-head">
+                <div>
+                    <h2>Biểu đồ xu hướng doanh thu &amp; lợi nhuận</h2>
+                    <p>Phân tích xu hướng theo @unitText (@ov.Rows.Count mốc)</p>
+                </div>
+                <div class="ov-toggle" role="group" aria-label="Kiểu biểu đồ">
+                    <button type="button" class="on" data-mode="bar" aria-pressed="true">Cột &amp; Đường</button>
+                    <button type="button" data-mode="line" aria-pressed="false">Đường xu hướng</button>
+                </div>
+            </div>
+            <div class="ov-legend"><span><i style="background:@OvColors[0]"></i>Doanh thu</span><span><i class="ln" style="background:@OvColors[1]"></i>Lợi nhuận gộp</span></div>
+            <div class="ov-plot ov-trend" data-points="@System.Text.Json.JsonSerializer.Serialize(ov.Rows.Select(r => new object[] { r.Label, r.Values[1], r.Values[3], r.Values[0] }))"></div>
+        </div>
+        <div class="card ov-card">
+            <div class="ov-head"><div><h2>Cơ cấu theo nhóm hàng</h2><p>Tỷ trọng doanh thu từng loại sản phẩm</p></div></div>
+            <div class="ov-donut" data-items="@System.Text.Json.JsonSerializer.Serialize(catT.Rows.Select(r => new object[] { r.Label, r.Values[1] }))" data-colors="@string.Join(",", CatColors)"></div>
+            @if (catT.Rows.Count == 0)
+            {
+                <p class="empty">Không có dữ liệu trong kỳ này.</p>
+            }
+            <ul class="ov-cats">
+                @for (int i = 0; i < catT.Rows.Count; i++)
+                {
+                    var r = catT.Rows[i];
+                    <li><span class="ov-cat-name"><i style="background:@CatColors[i % CatColors.Length]"></i>@r.Label</span><b>@Fmt.Compact(r.Values[1])</b><em>(@((catSum == 0 ? 0 : r.Values[1] / catSum * 100).ToString("0.0", vi))%)</em></li>
+                }
+            </ul>
+        </div>
+    </section>
+    <section class="card ov-table-card">
+        <div class="ov-head ov-tbl-head">
+            <div>
+                <h2>@ov.Title</h2>
+                <p>Số liệu doanh thu, giá vốn, lợi nhuận và tỷ suất sinh lời từng kỳ</p>
+            </div>
+            <span class="ov-count">@ov.Rows.Count mốc thời gian</span>
+        </div>
+        <div class="table-scroll">
+            <table class="tbl ov-tbl">
+                <thead>
+                    <tr><th>@ov.First</th>@foreach (var c in ov.Cols) { <th class="num">@c.Name</th> }</tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in ov.Rows)
+                    {
+                        <tr>
+                            <td>@r.Label</td>
+                            <td class="num">@r.Values[0].ToString("N0", vi)</td>
+                            <td class="num ov-rev">@Fmt.Money(r.Values[1])</td>
+                            <td class="num muted">@Fmt.Money(r.Values[2])</td>
+                            <td class="num @(r.Values[3] < 0 ? "ov-loss" : "ov-profit")">@Fmt.Money(r.Values[3])</td>
+                            <td class="num"><span class="ov-pill@(r.Values[4] < 0 ? " neg" : "")">@r.Values[4].ToString("0.0", vi)%</span></td>
+                            <td class="num">@Fmt.Money(r.Values[5])</td>
+                        </tr>
+                    }
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <td>TỔNG CỘNG</td>
+                        <td class="num">@ov.Total[0].ToString("N0", vi)</td>
+                        <td class="num ov-rev">@Fmt.Money(ov.Total[1])</td>
+                        <td class="num">@Fmt.Money(ov.Total[2])</td>
+                        <td class="num @(ov.Total[3] < 0 ? "ov-loss" : "ov-profit")">@Fmt.Money(ov.Total[3])</td>
+                        <td class="num">@ov.Total[4].ToString("0.0", vi)%</td>
+                        <td class="num">@Fmt.Money(ov.Total[5])</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    </section>
+}
+else if (Model.Kind == "employee")
+{
+    var people = Model.Staff.Where(x => !x.Online).ToList();
+    decimal staffSum = Model.Staff.Sum(x => x.Revenue);
+    string[] podium = ["Top 1 Xuất sắc", "Top 2 Á quân", "Top 3 Nổi bật"], podiumIcon = ["trophy", "medal", "award"];
+    <section class="em-podium">
+        @for (int i = 0; i < Math.Min(3, people.Count); i++)
+        {
+            var e = people[i];
+            <div class="card em-top em-top@(i)">
+                <div class="em-top-row">
+                    <div>
+                        <span class="em-badge">@Icons.Svg(podiumIcon[i], 13) @podium[i]</span>
+                        <h3>@e.Name</h3>
+                        <p>@e.Position · @e.Code</p>
+                    </div>
+                    <div class="em-share"><small>Tỷ trọng</small><b>@((staffSum == 0 ? 0 : e.Revenue / staffSum * 100).ToString("0.0", vi))%</b></div>
+                </div>
+                <div class="em-top-foot">
+                    <div><small>Doanh thu kỳ</small><b class="em-rev">@Fmt.Money(e.Revenue)</b></div>
+                    <div class="em-r"><small>Số đơn chốt</small><b>@e.Orders.ToString("N0", vi) đơn</b></div>
+                </div>
+            </div>
+        }
+        @if (people.Count == 0)
+        {
+            <div class="card empty">Không có hóa đơn của nhân viên nào trong khoảng thời gian này.</div>
+        }
+    </section>
+    <section class="card ov-card em-chart-card">
+        <div class="ov-head"><div><h2>So sánh doanh thu kỳ này và kỳ trước của nhân viên</h2><p>Kỳ trước: @Model.PrevFrom.ToString("dd/MM/yyyy") – @Model.PrevTo.ToString("dd/MM/yyyy"), cùng số ngày với kỳ đang xem</p></div></div>
+        <div class="ov-legend"><span><i style="background:@OvColors[0]"></i>Doanh thu kỳ này</span><span><i style="background:#cbd5e1"></i>Kỳ trước</span></div>
+        <div class="ov-plot em-bars" data-points="@System.Text.Json.JsonSerializer.Serialize(people.Select(x => new object[] { x.Name, x.Revenue, x.Prev }))"></div>
+    </section>
+    <section class="card ov-table-card">
+        <div class="ov-head ov-tbl-head">
+            <div>
+                <h2>Bảng xếp hạng &amp; hiệu suất kinh doanh nhân viên</h2>
+                <p>Số đơn chốt, doanh số, tăng trưởng so kỳ trước và tỷ trọng đóng góp</p>
+            </div>
+            <select class="sf-select js-tf-pick" data-target="em-tbl" data-attr="pos" aria-label="Lọc theo chức vụ">
+                <option value="">Tất cả chức vụ</option>
+                @foreach (var pos in Model.Staff.Select(x => x.Position).Distinct().OrderBy(x => x)) { <option value="@pos">@pos</option> }
+            </select>
+        </div>
+        <div class="table-scroll">
+            <table class="tbl ov-tbl" id="em-tbl">
+                <thead><tr><th>Mã NV</th><th>Nhân viên</th><th>Chức vụ</th><th class="num">Đơn chốt</th><th class="num">Doanh thu đạt được</th><th class="num">Kỳ trước</th><th class="num">So kỳ trước</th><th>Tỷ trọng</th><th class="num">Giá trị HĐ TB</th></tr></thead>
+                <tbody>
+                    @foreach (var e in Model.Staff)
+                    {
+                        decimal share = staffSum == 0 ? 0 : e.Revenue / staffSum * 100;
+                        var g = Growth(e.Revenue, e.Prev);
+                        <tr data-pos="@e.Position" class="@(e.Online ? "em-online" : "")">
+                            <td class="em-code">@e.Code</td>
+                            <td>@e.Name</td>
+                            <td class="em-pos">@e.Position</td>
+                            <td class="num">@e.Orders.ToString("N0", vi)</td>
+                            <td class="num ov-rev">@Fmt.Money(e.Revenue)</td>
+                            <td class="num muted">@Fmt.Money(e.Prev)</td>
+                            <td class="num"><span class="em-growth @g.Cls">@g.Text</span></td>
+                            <td><div class="em-bar"><span style="width:@share.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%"></span></div><b class="em-pct">@share.ToString("0.0", vi)%</b></td>
+                            <td class="num">@Fmt.Money(e.Orders == 0 ? 0 : Math.Round(e.Revenue / e.Orders))</td>
+                        </tr>
+                    }
+                    @if (Model.Staff.Count == 0) { <tr><td colspan="9" class="muted sc-empty-row">Không có hóa đơn trong khoảng thời gian này.</td></tr> }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}
+else if (Model.Kind == "customer")
+{
+    decimal cusSum = Model.Tiers.Sum(x => x.Revenue);
+    (string Cls, string Icon)[] tierLook = [("vang", "crown"), ("bac", "medal"), ("thuong", "user")];
+    <section class="cu-grid">
+        <div class="card ov-card">
+            <div class="ov-head"><div><h2>Doanh thu theo hạng thành viên</h2><p>Tỷ trọng đóng góp từ hạng Vàng, Bạc &amp; Thường</p></div></div>
+            <div class="ov-donut" data-items="@System.Text.Json.JsonSerializer.Serialize(Model.Tiers.Select(x => new object[] { "Hạng " + x.Tier, x.Revenue }))" data-colors="@string.Join(",", TierColors)"></div>
+            <div class="ov-legend cu-legend">@for (int i = 0; i < Model.Tiers.Count; i++) { <span><i style="background:@TierColors[i]"></i>Hạng @Model.Tiers[i].Tier</span> }</div>
+        </div>
+        @for (int i = 0; i < Model.Tiers.Count; i++)
+        {
+            var t = Model.Tiers[i];
+            <div class="card cu-tier cu-@tierLook[i].Cls">
+                <div class="cu-tier-top"><span class="cu-pill">Hạng @t.Tier</span><span class="cu-ic">@Icons.Svg(tierLook[i].Icon, 18)</span></div>
+                <b class="cu-rev">@Fmt.Money(t.Revenue)</b>
+                <p>Chiếm <b>@((cusSum == 0 ? 0 : t.Revenue / cusSum * 100).ToString("0.0", vi))%</b> tổng doanh thu</p>
+                <div class="cu-tier-foot"><span>@t.Buyers/@t.Members KH phát sinh đơn</span><b>@t.Orders.ToString("N0", vi) đơn</b></div>
+            </div>
+        }
+    </section>
+    <section class="card ov-table-card">
+        <div class="ov-head ov-tbl-head">
+            <div>
+                <h2>Danh sách chi tiết khách hàng &amp; doanh số</h2>
+                <p>Tần suất mua hàng, tổng chi tiêu và giá trị đơn trung bình</p>
+            </div>
+            <div class="cu-tools">
+                <label class="cu-search">@Icons.Svg("search", 15)<input type="search" class="js-tf-q" data-target="cu-tbl" placeholder="Tìm tên hoặc mã KH..." aria-label="Tìm khách hàng"></label>
+                <select class="sf-select js-tf-pick" data-target="cu-tbl" data-attr="tier" aria-label="Lọc theo hạng">
+                    <option value="">Tất cả hạng</option>
+                    @foreach (var t in Model.Tiers) { <option value="@t.Tier">Hạng @t.Tier</option> }
+                </select>
+            </div>
+        </div>
+        <div class="table-scroll">
+            <table class="tbl ov-tbl" id="cu-tbl" data-page="15">
+                <thead><tr><th>Mã KH</th><th>Tên khách hàng</th><th>Hạng</th><th class="num">Số đơn</th><th class="num">Tổng chi tiêu</th><th class="num">Giá trị đơn TB</th><th class="num">Giao dịch gần nhất</th></tr></thead>
+                <tbody>
+                    @foreach (var c in Model.Buyers)
+                    {
+                        <tr data-tier="@c.Tier" data-q="@($"{c.Code} {c.Name}".ToLowerInvariant())">
+                            <td class="em-code">@c.Code</td>
+                            <td>@c.Name</td>
+                            <td><span class="cu-pill cu-@(c.Tier switch { "Vàng" => "vang", "Bạc" => "bac", _ => "thuong" })">@c.Tier</span></td>
+                            <td class="num">@c.Orders.ToString("N0", vi)</td>
+                            <td class="num ov-rev">@Fmt.Money(c.Spent)</td>
+                            <td class="num">@Fmt.Money(Math.Round(c.Spent / c.Orders))</td>
+                            <td class="num muted">@c.Last.ToString("dd/MM/yyyy")</td>
+                        </tr>
+                    }
+                    @if (Model.Buyers.Count == 0) { <tr><td colspan="7" class="muted sc-empty-row">Không có hóa đơn trong khoảng thời gian này.</td></tr> }
+                </tbody>
+            </table>
+        </div>
+        <div class="cu-more"><span class="muted js-tf-info" data-target="cu-tbl"></span><button type="button" class="btn-outline js-tf-more" data-target="cu-tbl" hidden>Xem thêm</button></div>
+    </section>
+}
+else
+{
 @foreach (var t in Model.Tables)
 {
     bool cat = t.Key == "category";
@@ -142,7 +398,7 @@
                     <p>@TableSub(t)</p>
                 </div>
                 <div class="table-scroll stat-tbox">
-                    <table class="tbl stat-tbl" data-chart="@ChartOf(t.Key)" data-top="@(t.Key is "productq" or "product" ? 10 : 5)" data-pagesize="@(t.Key == "range" ? 8 : t.Key == "productall" ? 10 : null)" data-from="@query.from" data-to="@query.to">
+                    <table class="tbl stat-tbl" data-chart="@ChartOf(t.Key)" data-top="@(t.Key is "productq" or "product" ? StatsController.TopProducts : 5)" data-topbar="@(t.Key is "productq" or "product" ? "1" : null)" data-pagesize="@(t.Key == "range" ? 8 : t.Key == "productall" ? 10 : null)" data-from="@query.from" data-to="@query.to">
                         <thead>
                             <tr>
                                 <th>@t.First</th>
@@ -193,20 +449,21 @@
         </div>
     </section>
 }
+}
 
-@* Tab Theo sản phẩm đã có bảng top 10 theo quý ở trên nên không lặp khối Top 10 bán chạy. *@
-@if (!byYear)
+@* Khối Top 5 bán chạy chỉ còn ở báo cáo theo khoảng ngày và theo kỳ; 4 tab chính làm theo mẫu nên không có khối này. *@
+@if (Model.Kind is "range" or "period")
 {
 <section class="card pad stat-top" aria-labelledby="top10-title">
     <div class="st-head">
         <div>
-            <h2 id="top10-title">Top 10 sản phẩm bán chạy nhất</h2>
+            <h2 id="top10-title">@(byQty ? $"Top {StatsController.TopProducts} sản phẩm bán chạy nhất" : $"Top {StatsController.TopProducts} sản phẩm doanh thu cao nhất")</h2>
             <p class="muted">Từ @Model.From.ToString("dd/MM/yyyy") đến @Model.To.ToString("dd/MM/yyyy") · theo hóa đơn đã xuất</p>
         </div>
-        <div class="sf-quick" aria-label="Xếp Top 10 theo">
+        <div class="sf-quick" aria-label="Xếp Top @StatsController.TopProducts theo">
             <span class="sf-label">Xếp theo</span>
-            <a class="@(byQty ? "on" : "")" asp-action="Index" asp-route-kind="@Model.Kind" asp-route-from="@linkFrom" asp-route-to="@linkTo" asp-route-group="@Model.Group" asp-route-top="qty">Số lượng</a>
-            <a class="@(byQty ? "" : "on")" asp-action="Index" asp-route-kind="@Model.Kind" asp-route-from="@linkFrom" asp-route-to="@linkTo" asp-route-group="@Model.Group" asp-route-top="rev">Doanh thu</a>
+            <a class="@(byQty ? "" : "on")" asp-action="Index" asp-route-kind="@Model.Kind" asp-route-from="@linkFrom" asp-route-to="@linkTo" asp-route-group="@Model.Group" asp-route-year="@yearArg" asp-route-top="rev">Doanh thu</a>
+            <a class="@(byQty ? "on" : "")" asp-action="Index" asp-route-kind="@Model.Kind" asp-route-from="@linkFrom" asp-route-to="@linkTo" asp-route-group="@Model.Group" asp-route-year="@yearArg" asp-route-top="qty">Số lượng</a>
         </div>
     </div>
     @if (Model.Top.Count == 0)
@@ -216,7 +473,7 @@
     else
     {
         <div class="table-scroll">
-            <div class="st-list" role="table" aria-label="Top 10 sản phẩm bán chạy">
+            <div class="st-list" role="table" aria-label="Top @StatsController.TopProducts sản phẩm bán chạy">
                 <div class="st-row st-th" role="row">
                     <span role="columnheader">#</span>
                     <span role="columnheader">Sản phẩm</span>
@@ -241,6 +498,9 @@
     }
 </section>
 }
+
+</div>
+</div>
 
 @section Scripts {
     <script src="~/js/stats-chart.js" asp-append-version="true"></script>

@@ -1,6 +1,6 @@
 .invoice-workspace .md-list { min-width: 0; }
-.peek:has(.invoice-detail) { width: min(640px, 45vw); padding: 20px; }
-body.peek-open:has(.invoice-workspace) .content { padding-right: calc(min(640px, 45vw) + 32px); }
+.peek:has(.invoice-detail) { width: min(600px, 42vw); padding: 20px 20px 20px 12px; }
+body.peek-open:has(.invoice-workspace) .content { padding-right: calc(min(600px, 42vw) + 12px); }
 .peek .invoice-detail .grid2 { grid-template-columns: minmax(0, 1fr); }
 .peek .invoice-detail .card.pad { padding: var(--invoice-inset); }
 .peek .invoice-detail .kv { grid-template-columns: 110px minmax(0, 1fr); }
@@ -96,16 +96,27 @@ body.peek-open:has(.invoice-workspace) .content { padding-right: calc(min(640px,
 body.peek-open .invoice-workspace .md-list .tbl { min-width: 0; width: 100%; table-layout: auto; }
 body.peek-open .invoice-workspace .md-list .tbl th:nth-child(n) { width: auto; }
 body.peek-open .invoice-workspace .md-list .tbl th,
-body.peek-open .invoice-workspace .md-list .tbl td { padding: 8px 3px; font-size: 12px; line-height: 1.4; }
-body.peek-open .invoice-workspace .md-list .tbl th { font-size: 11px; line-height: 1.3; }
+body.peek-open .invoice-workspace .md-list .tbl td { padding: 9px 6px; font-size: 13px; line-height: 1.4; }
+body.peek-open .invoice-workspace .md-list .tbl th { font-size: 11.5px; line-height: 1.3; white-space: normal; vertical-align: bottom; }
 body.peek-open .invoice-workspace .md-list .tbl th:first-child,
-body.peek-open .invoice-workspace .md-list .tbl td:first-child { padding-left: 10px; }
+body.peek-open .invoice-workspace .md-list .tbl td:first-child { padding-left: 14px; }
 body.peek-open .invoice-workspace .md-list .tbl th:last-child,
-body.peek-open .invoice-workspace .md-list .tbl td:last-child { padding-right: 10px; }
-body.peek-open .invoice-workspace .md-list .tbl td:nth-child(3) { white-space: normal; }
-body.peek-open .invoice-workspace .md-list .tbl td:nth-child(5) { overflow-wrap: normal; }
-body.peek-open .invoice-workspace .md-list .tbl td:nth-child(5) .pill { padding: 3px 6px; gap: 0; font-size: 10.5px; line-height: 1.3; border-radius: 10px; }
+body.peek-open .invoice-workspace .md-list .tbl td:last-child { padding-right: 14px; }
+body.peek-open .invoice-workspace .md-list .tbl td:nth-child(5) { width: 22%; min-width: 96px; white-space: normal; overflow-wrap: normal; }
+body.peek-open .invoice-workspace .md-list .tbl td:nth-child(5) .pill { display: inline-block; max-width: 100%; padding: 3px 8px; font-size: 11.5px; line-height: 1.35; white-space: normal; border-radius: 10px; }
 body.peek-open .invoice-workspace .md-list .tbl td:nth-child(5) .pill i { display: none; }
+body.peek-open .invoice-workspace .toolbar { flex-wrap: nowrap; gap: 8px; }
+body.peek-open .invoice-workspace .toolbar .search { flex: 1 1 160px; min-width: 0; }
+body.peek-open .invoice-workspace .toolbar .search kbd { display: none; }
+body.peek-open .invoice-workspace .toolbar .grow { display: none; }
+body.peek-open .invoice-workspace .toolbar .fl-saved-btn,
+body.peek-open .invoice-workspace .toolbar .js-export { flex: none; width: 40px; padding: 0; gap: 0; justify-content: center; font-size: 0; }
+body.peek-open .invoice-workspace .toolbar .fl-toggle { flex: none; }
+@media (max-width: 1399px) {
+    body.peek-open .invoice-workspace .md-list .tbl td:nth-child(3) { white-space: normal; min-width: 76px; }
+    body.peek-open .invoice-workspace .md-list .tbl th,
+    body.peek-open .invoice-workspace .md-list .tbl td { padding-left: 5px; padding-right: 5px; }
+}
 
 body:not(.peek-open) .invoice-workspace .md-list .tbl { min-width: 0; width: 100%; table-layout: auto; }
 body:not(.peek-open) .invoice-workspace .md-list .tbl th:nth-child(n) { width: auto; }
@@ -144,3 +155,13 @@ body:not(.peek-open) .invoice-workspace .md-list .tbl td:nth-child(5) .pill { pa
     .invoice-detail .invoice-lines thead { display: table-header-group; }
     .invoice-detail .invoice-lines tr { break-inside: avoid; }
 }
+.peek:has(.invoice-detail) { padding: 0 20px 16px 12px; }
+.peek:has(.invoice-detail) .peek-bar { margin-bottom: 6px; }
+.peek .invoice-detail { --invoice-inset: 16px; }
+.peek .invoice-detail .page-head { display: block; margin-bottom: 6px; padding: 12px 16px; background: #fff; border: 1px solid var(--line); border-radius: 14px; }
+.peek .invoice-detail .page-title { font-size: 22px; line-height: 1.2; }
+.peek .invoice-detail .page-sub { margin-top: 6px; }
+.peek .invoice-detail .grid2 { gap: 0; margin-bottom: 0; }
+.peek .invoice-detail .grid2 > .card, .peek .invoice-detail > .card { margin: 0 0 6px; }
+.peek .invoice-detail .card.pad { padding: 12px 16px; }
+.peek .invoice-detail .card-title { padding: 12px 16px 4px; }

@@ -158,7 +158,7 @@ public static class CrudDefs
         new EntityDef("promotion", "chương trình khuyến mãi",
         [
             new("ten_ctkm", "Tên chương trình", Required: true, Wide: true),
-            new("trang_thai", "Trạng thái", "select", false, "hoat_dong|Hoạt động;ngung|Ngừng;het_han|Hết hạn"),
+            new("trang_thai", "Trạng thái", "select", false, "hoat_dong|Hoạt động;ngung|Ngừng;het_han|Hết hạn", "Tối đa 2 chương trình Hoạt động được diễn ra cùng lúc; mỗi sản phẩm chỉ thuộc một chương trình đang chạy."),
             new("ngay_bat_dau", "Bắt đầu", "datetime", true),
             new("ngay_ket_thuc", "Kết thúc", "datetime", true),
             new("hang_ap_dung", "Hạng áp dụng", "select", false, "|Mọi hạng;thuong|Chỉ hạng Thường;bac|Từ hạng Bạc trở lên (Bạc, Vàng);vang|Chỉ hạng Vàng"),

@@ -13,7 +13,16 @@ public record StatRow(string Label, decimal[] Values, DateTime? At = null);
 // Total rỗng nghĩa là bảng không có dòng Tổng cộng ở cuối (bảng thu - chi - lợi nhuận đã có cột Tổng cộng bên phải).
 public record StatTable(string Key, string Title, string First, List<StatCol> Cols, List<StatRow> Rows, decimal[] Total);
 
-// Một sản phẩm trong khối Top 10 sản phẩm bán chạy: loại sản phẩm, tổng số lượng bán và doanh thu trong khoảng ngày đã chọn.
+// Một dòng bảng xếp hạng nhân viên của tab Theo nhân viên: mã, tên, chức vụ, số hóa đơn, doanh thu kỳ này và kỳ liền trước; Online là đơn đặt online chưa gán nhân viên.
+public record EmpStat(string Code, string Name, string Position, int Orders, decimal Revenue, decimal Prev, bool Online);
+
+// Một khách hàng có hóa đơn trong kỳ của tab Theo khách hàng: hạng thành viên hiện tại, số hóa đơn, tổng chi tiêu và ngày mua gần nhất.
+public record CusStat(string Code, string Name, string Tier, int Orders, decimal Spent, DateTime Last);
+
+// Tổng của một hạng thành viên: doanh thu, số khách có hóa đơn trong kỳ trên tổng số khách của hạng, số hóa đơn.
+public record TierStat(string Tier, decimal Revenue, int Buyers, int Members, int Orders);
+
+// Một sản phẩm trong khối Top 5 sản phẩm (StatsController.TopProducts): loại sản phẩm, tổng số lượng bán và doanh thu trong khoảng ngày đã chọn.
 public record TopProduct(string Name, string Category, int Qty, decimal Revenue);
 
 // Một thẻ số liệu đầu trang; Cls là up / down khi ghi tăng giảm, rỗng khi chỉ là ghi chú.
@@ -35,18 +44,26 @@ public class StatsVm
     public int PrevInvoices { get; init; }
     public decimal PrevTotal { get; init; }
     public int PrevCustomers { get; init; }
-    public string TopSort { get; init; } = "qty";
+    public string TopSort { get; init; } = "rev";
     public List<TopProduct> Top { get; init; } = [];
     public List<StatTable> Tables { get; init; } = [];
     public List<StatKpi> Kpis { get; init; } = [];
+    public List<EmpStat> Staff { get; init; } = [];
+    public List<CusStat> Buyers { get; init; } = [];
+    public List<TierStat> Tiers { get; init; } = [];
     public int FirstYear { get; init; }
-    // Năm đang xem ở tab Theo sản phẩm (top 10 sản phẩm theo 4 quý của năm này).
+    // Năm đang xem khi Xem theo Quý mà không tự chọn ngày: bảng và biểu đồ có đủ Quý 1 – Quý 4 của năm này.
     public int Year { get; init; }
+    // Đang xem đủ 4 quý của một năm (Xem theo Quý, không tự chọn ngày).
+    public bool YearMode { get; init; }
 }
 
 // Trang Thống kê doanh thu và xuất Excel, PDF từ ShopData.
 public class StatsController(ShopData db) : Controller
 {
+    // Số sản phẩm của bảng, biểu đồ và khối Top sản phẩm; giữ 5 để biểu đồ thanh ngang dễ đọc.
+    public const int TopProducts = 5;
+
     // Các loại báo cáo hiện ở thanh tab.
     static readonly (string Key, string Text)[] Kinds =
     [
@@ -56,7 +73,10 @@ public class StatsController(ShopData db) : Controller
 
     public static IReadOnlyList<(string Key, string Text)> KindList => Kinds;
 
-    // Trang Thống kê doanh thu: dữ liệu từ Build() theo khoảng ngày, loại báo cáo, nhóm kỳ, cách xếp Top 10 sản phẩm (top = qty / rev) và năm của tab Theo sản phẩm.
+    // 4 tab trên trang Thống kê giống mẫu; "range" và "period" không có tab riêng nhưng vẫn giữ trong Kinds cho báo cáo tạo ở trang Tổng quan và đường dẫn cũ.
+    public static readonly string[] TabKinds = ["all", "product", "employee", "customer"];
+
+    // Trang Thống kê doanh thu: dữ liệu từ Build() theo khoảng ngày, loại báo cáo, nhóm kỳ, cách xếp Top 5 sản phẩm (top = rev / qty) và năm khi Xem theo Quý.
     public IActionResult Index(DateTime? from, DateTime? to, string? kind, string? group, string? top, int? year)
     {
         ViewBag.Menu = "stats";
@@ -128,7 +148,11 @@ public class StatsController(ShopData db) : Controller
         };
     }
 
-    // Dựng bảng, thẻ số liệu (so với kỳ liền trước) và Top 10 sản phẩm từ ShopData.InvoiceRows(), InvoiceLines(), ImportRows(); không chọn ngày thì lấy DefaultStart(). Dùng cho Index, Excel, PDF.
+    // Một mốc của bảng tổng hợp: số hóa đơn, doanh thu (tổng tiền hóa đơn), giá vốn, lợi nhuận gộp = doanh thu − giá vốn, tỷ suất lợi nhuận (%) và giá trị TB mỗi hóa đơn.
+    static StatRow OverviewRow(string label, int n, decimal rev, decimal cost) =>
+        new(label, [n, rev, cost, rev - cost, rev == 0 ? 0 : Math.Round((rev - cost) / rev * 100, 1), n == 0 ? 0 : Math.Round(rev / n)]);
+
+    // Dựng bảng, thẻ số liệu và Top 5 sản phẩm từ ShopData.InvoiceRows(), InvoiceLines(), ImportRows(); không chọn ngày thì lấy DefaultStart(), Xem theo Quý lấy trọn năm. Dùng cho Index, Excel, PDF.
     internal StatsVm Build(DateTime? from, DateTime? to, string? kind, string? group, string? top = null, int? year = null)
     {
         var all = db.InvoiceRows();
@@ -137,7 +161,10 @@ public class StatsController(ShopData db) : Controller
         var end = (to ?? (all.Count == 0 ? DateTime.Today : all[^1].Date)).Date;
         var start = (from ?? DefaultStart(end, group)).Date;
         if (start > end) (start, end) = (end, start);
-        int statYear = year is >= 2000 and <= 2100 ? year.Value : to?.Year ?? DateTime.Today.Year;
+        int statYear = year is >= 2000 and <= 2100 ? year.Value : end.Year;
+        // Xem theo Quý mà không tự chọn ngày thì lấy trọn năm để luôn đủ Quý 1 – Quý 4 (quý chưa có hóa đơn ghi 0đ).
+        bool yearMode = group == "quarter" && from == null && to == null;
+        if (yearMode) (start, end) = (new DateTime(statYear, 1, 1), new DateTime(statYear, 12, 31));
 
         var stop = end.AddDays(1);
         var inv = all.Where(i => i.Date >= start && i.Date < stop).ToList();
@@ -164,7 +191,7 @@ public class StatsController(ShopData db) : Controller
 
         var tables = new List<StatTable>();
         // Kiểm tra bảng k có cần dựng theo loại báo cáo đang chọn không.
-        bool Want(string k) => kind == "all" || kind == k;
+        bool Want(string k) => kind == k;
         var lines = db.InvoiceLines().Where(l => l.Date >= start && l.Date < stop).ToList();
         // Kỳ liền trước có cùng số ngày, kết thúc ngay trước ngày bắt đầu, để các thẻ số liệu và bảng danh mục ghi tăng / giảm.
         int span = (stop - start).Days;
@@ -172,9 +199,18 @@ public class StatsController(ShopData db) : Controller
         var prev = all.Where(i => i.Date >= prevStart && i.Date < start).ToList();
         var prevLines = db.InvoiceLines().Where(l => l.Date >= prevStart && l.Date < start).ToList();
 
-        // Báo cáo tổng hợp mở đầu bằng cơ cấu doanh thu theo loại sản phẩm: số lượng, doanh thu, tỷ trọng và doanh thu kỳ trước.
+        // Báo cáo tổng hợp giống mẫu: bảng chi tiết theo mốc thời gian (số hóa đơn, doanh thu, giá vốn, lợi nhuận gộp, tỷ suất, giá trị TB) và cơ cấu theo loại sản phẩm.
         if (kind == "all")
         {
+            var ovRows = slots.Select(s =>
+            {
+                var iv = inv.Where(i => SlotOf(i.Date) == s.Sort).ToList();
+                return OverviewRow(s.Label, iv.Count, iv.Sum(i => i.Total), lines.Where(l => SlotOf(l.Date) == s.Sort).Sum(l => l.Cost));
+            }).ToList();
+            tables.Add(new StatTable("overview", "Bảng tổng hợp chi tiết theo mốc thời gian", "Mốc thời gian",
+                [new("Số hóa đơn", false), new("Doanh thu"), new("Giá vốn"), new("Lợi nhuận gộp"), new("Tỷ suất LN", false, true), new("Giá trị HĐ TB")],
+                ovRows, OverviewRow("", inv.Count, inv.Sum(i => i.Total), lines.Sum(l => l.Cost)).Values));
+
             decimal sum = lines.Sum(l => l.Amount);
             var rows = lines.GroupBy(l => l.Category)
                 .Select(g => new StatRow(g.Key, [g.Sum(l => l.Qty), g.Sum(l => l.Amount), sum == 0 ? 0 : Math.Round(g.Sum(l => l.Amount) / sum * 100, 1),
@@ -220,43 +256,63 @@ public class StatsController(ShopData db) : Controller
 
         if (kind == "product")
         {
-            // Top 10 sản phẩm doanh thu cao nhất trong khoảng, cột là các tháng / quý / năm (SlotOf) và cột tổng; dòng Tổng cộng chỉ cộng 10 sản phẩm này.
+            // Top 5 sản phẩm doanh thu cao nhất trong khoảng, cột là các tháng / quý / năm (SlotOf) và cột tổng; dòng Tổng cộng chỉ cộng 5 sản phẩm này.
             var full = Pivot("productq", "", "Sản phẩm", lines, l => l.Product, l => SlotOf(l.Date), slots, l => l.Amount);
-            var top10 = full.Rows.Take(10).ToList();
+            var topRows = full.Rows.Take(TopProducts).ToList();
             var cols = full.Cols;
-            tables.Add(new StatTable("productq", $"Top 10 sản phẩm theo {unit}", "Sản phẩm", cols, top10,
-                Enumerable.Range(0, cols.Count).Select(i => top10.Sum(r => r.Values[i])).ToArray()));
+            tables.Add(new StatTable("productq", $"Top {TopProducts} sản phẩm theo {unit}", "Sản phẩm", cols, topRows,
+                Enumerable.Range(0, cols.Count).Select(i => topRows.Sum(r => r.Values[i])).ToArray()));
             // Toàn bộ sản phẩm của cửa hàng (ShopData.ReusedProducts, bỏ loại lưu trữ): sản phẩm chưa bán trong khoảng ngày vẫn có dòng 0đ ở cuối để thấy hàng không bán được.
             var sold = full.Rows.Select(r => r.Label).ToHashSet();
             var unsold = db.ReusedProducts.Where(p => p.Category != Catalog.ArchivedCategory && !sold.Contains(p.Name))
                 .Select(p => p.Name).Distinct().OrderBy(n => n).Select(n => new StatRow(n, new decimal[cols.Count]));
             tables.Add(new StatTable("productall", $"Tất cả sản phẩm theo {unit}", "Sản phẩm", cols, [.. full.Rows, .. unsold], full.Total));
         }
-        else if (Want("product"))
-        {
-            // Báo cáo tổng hợp: chỉ giữ Top 10 sản phẩm doanh thu cao nhất theo quý (khớp biểu đồ), dòng Tổng cộng chỉ cộng 10 sản phẩm này.
-            var full = Pivot("product", "", "Sản phẩm", lines, l => l.Product, l => QuarterOf(l.Date), quarters, l => l.Amount);
-            var top10 = full.Rows.Take(10).ToList();
-            tables.Add(new StatTable("product", "Top 10 sản phẩm theo quý", "Sản phẩm", full.Cols, top10,
-                Enumerable.Range(0, full.Cols.Count).Select(i => top10.Sum(r => r.Values[i])).ToArray()));
-        }
 
-        // Top 10 sản phẩm theo số lượng bán (mặc định) hoặc theo doanh thu.
-        string topSort = top == "rev" ? "rev" : "qty";
+        // Top 5 sản phẩm theo doanh thu (mặc định) hoặc theo số lượng bán.
+        string topSort = top == "qty" ? "qty" : "rev";
         var topList = lines
             .GroupBy(l => l.Product)
             .Select(g => new TopProduct(g.Key, g.First().Category, g.Sum(l => l.Qty), g.Sum(l => l.Amount)))
             .OrderByDescending(p => topSort == "rev" ? p.Revenue : p.Qty).ThenByDescending(p => topSort == "rev" ? p.Qty : p.Revenue).ThenBy(p => p.Name)
-            .Take(10).ToList();
+            .Take(TopProducts).ToList();
+
+        // Tab Theo nhân viên: mỗi nhân viên một dòng (doanh thu cao xuống thấp), đơn online chưa gán nhân viên để cuối; nhân viên lấy từ ShopData.ReusedEmployees.
+        var staff = new List<EmpStat>();
+        if (kind == "employee")
+        {
+            var emps = db.ReusedEmployees.ToDictionary(e => e.Id);
+            staff = [.. inv.GroupBy(i => i.EmpId).Select(g =>
+            {
+                var e = g.Key is int id && emps.TryGetValue(id, out var x) ? x : null;
+                return new EmpStat(e == null ? "—" : $"NV{e.Id:D3}", e == null ? "Đơn đặt online (chưa có nhân viên)" : $"{e.LastName} {e.FirstName}",
+                    e?.Position ?? "Bán hàng online", g.Count(), g.Sum(i => i.Total), prev.Where(p => p.EmpId == g.Key).Sum(p => p.Total), e == null);
+            }).OrderBy(s => s.Online).ThenByDescending(s => s.Revenue)];
+        }
+        // Tab Theo khách hàng: khách có hóa đơn trong kỳ (chi nhiều lên đầu) và tổng theo hạng Vàng, Bạc, Thường; hạng là hạng hiện tại (Customer.Tier) vì hóa đơn không lưu hạng lúc mua.
+        var buyers = new List<CusStat>();
+        var tiers = new List<TierStat>();
+        if (kind == "customer")
+        {
+            var cus = db.ReusedCustomers.ToDictionary(c => c.Id);
+            buyers = [.. inv.GroupBy(i => i.CusId).Select(g =>
+            {
+                cus.TryGetValue(g.Key, out var c);
+                return new CusStat($"KH{g.Key:D3}", c?.FullName ?? g.First().Customer, c?.Tier ?? "Thường", g.Count(), g.Sum(i => i.Total), g.Max(i => i.Date));
+            }).OrderByDescending(b => b.Spent)];
+            tiers = [.. new[] { "Vàng", "Bạc", "Thường" }.Select(t => new TierStat(t, buyers.Where(b => b.Tier == t).Sum(b => b.Spent), buyers.Count(b => b.Tier == t),
+                cus.Values.Count(c => !c.Deleted && c.Tier == t), buyers.Where(b => b.Tier == t).Sum(b => b.Orders)))];
+        }
 
         return new StatsVm
         {
+            Staff = staff, Buyers = buyers, Tiers = tiers,
             From = start, To = end, Group = group, Kind = kind, DatesChosen = from != null || to != null,
             Invoices = inv.Count, Total = inv.Sum(i => i.Total), Customers = inv.Select(i => i.Customer).Distinct().Count(),
             PrevFrom = prevStart, PrevTo = start.AddDays(-1),
             PrevInvoices = prev.Count, PrevTotal = prev.Sum(i => i.Total), PrevCustomers = prev.Select(i => i.Customer).Distinct().Count(),
             TopSort = topSort, Top = topList, Tables = tables, Kpis = Kpis(kind, unit, start, stop, inv, prev, lines, prevLines, tables),
-            FirstYear = all.Count == 0 ? DateTime.Today.Year : all[0].Date.Year, Year = statYear
+            FirstYear = all.Count == 0 ? DateTime.Today.Year : all[0].Date.Year, Year = statYear, YearMode = yearMode
         };
     }
 

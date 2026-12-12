@@ -6,20 +6,15 @@ Hệ thống cho một cửa hàng đồ thể thao, gồm hai web, một app An
 |---|---|---|---|
 | Web Admin | Quản lý, Nhân viên | 5188 | [Frontend/SportShop.Admin](Frontend/SportShop.Admin/README.md) |
 | Web bán hàng | Khách hàng | 5003 | [Frontend/SportShop.CustomerWeb](Frontend/SportShop.CustomerWeb/README.md) |
-| App bán hàng (Android) | Khách hàng | – | [MobileApp](MobileApp/README.md) |
-| API/Backend và CSDL | App gọi vào | 5080 | [Backend/SportShop.Api](Backend/SportShop.Api/README.md) |
+
 
 ## Kiến trúc
 
 ```text
 Web Admin    ──> ShopData, ShopCommands (trong SportShop.Admin) ──────> MySQL
 Web bán hàng ──> SportShop.Shared ────────────────────────────────────> MySQL
-App Android  ──HTTP──> SportShop.Api ──> SportShop.Shared ────────────> MySQL
-                                     └─> SportShop.Infrastructure ────> MySQL
 ```
 
-- App chỉ gọi API, không kết nối MySQL.
-- `SportShop.Shared` biên dịch chung thư mục `Services` và `Models` của Web bán hàng, nên Web bán hàng và API chạy cùng một bản nghiệp vụ. Web Admin tham chiếu `SportShop.Shared` nhưng có tầng dữ liệu riêng.
 - Ảnh sản phẩm nằm ở `Backend/Images` (đường dẫn `/images`), ảnh tải lên từ Web Admin nằm ở `Frontend/Uploads` (`/uploads`). Hai web và API phục vụ cùng hai thư mục này.
 
 ## Công nghệ
@@ -27,8 +22,6 @@ App Android  ──HTTP──> SportShop.Api ──> SportShop.Shared ───�
 | Phần | Công nghệ |
 |---|---|
 | Hai web | ASP.NET Core MVC (.NET 10), Razor |
-| API | ASP.NET Core (.NET 10), OpenAPI |
-| App | .NET MAUI (`net10.0-android`, Android 7.0 trở lên) |
 | Dữ liệu | MySQL 8, Dapper, MySqlConnector |
 | Xuất file | ClosedXML (Excel), QuestPDF (PDF) |
 | Kiểm thử | xUnit |

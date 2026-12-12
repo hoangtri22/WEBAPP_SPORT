@@ -25,7 +25,7 @@
             <span class="grow"></span>
             @if (Model.ExportUrl != null)
             {
-                <a class="btn-outline" href="@Model.ExportUrl">@Icons.Svg("download", 18) Xuất Excel</a>
+                <a class="btn-outline js-export" href="@Model.ExportUrl" title="Xuất Excel">@Icons.Svg("download", 18) Xuất Excel</a>
             }
             @if (Model.AddLabel != null)
             {

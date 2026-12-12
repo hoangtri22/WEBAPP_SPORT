@@ -102,7 +102,7 @@ public static class StatsPdf
         h.Item().Text(t.Title).FontSize(11).Bold();
         h.Item().Text(t.Key switch
         {
-            "productq" => $"Từ {vm.From:dd/MM/yyyy} đến {vm.To:dd/MM/yyyy} · 10 sản phẩm doanh thu cao nhất, chia theo {(vm.Group == "year" ? "năm" : vm.Group == "quarter" ? "quý" : "tháng")}",
+            "productq" => $"Từ {vm.From:dd/MM/yyyy} đến {vm.To:dd/MM/yyyy} · {StatsController.TopProducts} sản phẩm doanh thu cao nhất, chia theo {(vm.Group == "year" ? "năm" : vm.Group == "quarter" ? "quý" : "tháng")}",
             "productall" => $"Từ {vm.From:dd/MM/yyyy} đến {vm.To:dd/MM/yyyy} · {t.Rows.Count:N0} sản phẩm của cửa hàng",
             "customer" => $"Từ {vm.From:dd/MM/yyyy} đến {vm.To:dd/MM/yyyy} · 5 khách hàng chi nhiều nhất",
             "product" => $"Từ {vm.From:dd/MM/yyyy} đến {vm.To:dd/MM/yyyy} · {t.Rows.Count} sản phẩm doanh thu cao nhất, chia theo quý",
@@ -193,6 +193,7 @@ public static class StatsPdf
         col.Item().Text(t.Key switch
         {
             "category" => "Doanh thu theo loại sản phẩm",
+            "overview" => "Xu hướng doanh thu và lợi nhuận gộp",
             "productall" => "Tổng doanh thu tất cả sản phẩm",
             "range" => "Doanh thu theo thời gian",
             "period" => "Thu, chi và lợi nhuận theo kỳ",
@@ -216,11 +217,14 @@ public static class StatsPdf
         col.Item().AlignCenter().Text($"Đơn vị: đồng · {vm.From:dd/MM/yyyy} – {vm.To:dd/MM/yyyy}").FontSize(7.5f).FontColor(Muted);
     });
 
-    // Chuyển bảng thành dữ liệu biểu đồ giống model() trong wwwroot/js/stats-chart.js: loại sản phẩm so kỳ trước (6 loại, còn lại gộp Khác), khoảng ngày vẽ đường theo giờ/ngày/tuần/tháng, thu - chi theo kỳ, còn lại Top 5 (sản phẩm Top 10) theo kỳ.
+    // Chuyển bảng thành dữ liệu biểu đồ giống model() trong wwwroot/js/stats-chart.js: tổng hợp vẽ doanh thu, lợi nhuận gộp; loại sản phẩm so kỳ trước (6 loại), khoảng ngày vẽ đường theo giờ/ngày/tuần/tháng, thu - chi theo kỳ, còn lại Top 5 theo kỳ.
     static Chart? Model(StatTable t, StatsVm vm)
     {
         if (!t.Rows.Any(r => r.Values.Any(v => v != 0))) return null;
         if (t.Key == "range") return TimeChart(t, vm);
+        if (t.Key == "overview")
+            return new Chart(false, false, "Doanh thu và lợi nhuận gộp từng mốc", t.Rows.Select(r => r.Label.Replace("Tháng ", "T").Replace("Quý ", "Q")).ToArray(),
+                [new("Doanh thu", Series[0], t.Rows.Select(r => r.Values[1]).ToArray()), new("Lợi nhuận gộp", Series[1], t.Rows.Select(r => r.Values[3]).ToArray())]);
         if (t.Key == "category")
         {
             var items = t.Rows.Take(6).Select(r => (r.Label, Cur: r.Values[1], Old: r.Values[3])).ToList();
@@ -239,7 +243,7 @@ public static class StatsPdf
         }
         // Bản in không bấm chọn dòng được nên bảng tất cả sản phẩm vẽ cột tổng doanh thu theo kỳ.
         if (t.Key == "productall") return new Chart(false, false, "Tổng của mọi sản phẩm trong bảng", labels, [new("Tổng cộng", Series[0], t.Total.Take(last).ToArray())]);
-        int top = t.Key is "productq" or "product" ? 10 : 5;
+        int top = t.Key is "productq" or "product" ? StatsController.TopProducts : 5;
         var ranked = t.Rows.OrderByDescending(r => r.Values[last]).Take(top).ToList();
         string first = t.First.ToLower(Vi);
         return new Chart(false, false, $"Tất cả {first} trong Top {ranked.Count}", labels, ranked.Select((r, i) => new Chain(r.Label, Series[i], r.Values.Take(last).ToArray())).ToList());

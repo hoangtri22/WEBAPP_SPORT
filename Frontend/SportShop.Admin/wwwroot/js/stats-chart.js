@@ -135,11 +135,11 @@
             };
         }
         var points = periodPoints(data.cols.slice(0, last));
-        // Tất cả sản phẩm: mỗi kỳ một cột doanh thu của dòng đang bấm, tên và tổng tiền của sản phẩm ghi ở dòng phụ.
+        // Tất cả sản phẩm: mỗi kỳ một cột doanh thu (mỗi cột một màu) của dòng đang bấm, tên và tổng tiền của sản phẩm ghi ở dòng phụ.
         if (kind === 'row') {
             var one = data.rows[pick];
             return {
-                type: 'columns', single: true, amount: true, sub: one.label + ' · ' + money(one.values[last]), points: points,
+                type: 'columns', single: true, amount: true, rainbow: true, sub: one.label + ' · ' + money(one.values[last]), points: points,
                 series: [{ name: one.label, color: SERIES[0], values: one.values.slice(0, last) }], tiles: []
             };
         }
@@ -152,7 +152,7 @@
                 tiles: [{ label: 'Tổng thu', value: money(data.rows[0].values[last]), tone: 'a' }, { label: 'Lợi nhuận', value: money(profit), tone: 'b', cls: profit < 0 ? 'down' : '' }]
             };
         }
-        // Nhân viên, khách hàng: top 5, sản phẩm: top 10 (data-top) theo tổng (mặc định) hoặc một đối tượng, mỗi kỳ một nhóm cột; màu theo hạng nên không đổi khi chọn riêng.
+        // Nhân viên, khách hàng: top 5, sản phẩm: Top 5 (data-top) theo tổng (mặc định) hoặc một đối tượng, mỗi kỳ một nhóm cột; màu theo hạng nên không đổi khi chọn riêng.
         var ranked = data.rows.slice().sort(function (a, b) { return b.values[last] - a.values[last]; }), n = Math.min(TOP, ranked.length);
         var chosen = pick === 'top' ? ranked.slice(0, TOP) : [data.rows[pick]];
         var series = chosen.map(function (r) { var k = ranked.indexOf(r); return { name: r.label, color: SERIES[k < TOP ? k : 0], values: r.values.slice(0, last) }; });
@@ -296,13 +296,13 @@
         }, function () { tip.hidden = true; hover.setAttribute('visibility', 'hidden'); });
     }
 
-    // Biểu đồ cột nhóm: mỗi kỳ một nhóm, số âm vẽ dưới mốc 0; một chuỗi thì ghi ▲/▼ % so kỳ trước trên đầu cột, m.amount (tất cả sản phẩm) thì ghi số tiền; cột mảnh dưới 9px thì chuyển sang drawStack().
+    // Biểu đồ cột nhóm: mỗi kỳ một nhóm, số âm vẽ dưới mốc 0; một chuỗi thì ghi ▲/▼ % so kỳ trước trên đầu cột, m.amount thì ghi số tiền, m.wide thì cột to hơn, m.rainbow thì mỗi kỳ một màu SERIES; cột mảnh dưới 9px thì chuyển sang drawStack().
     function drawColumns(box, m) {
         var W = Math.max(box.clientWidth, 260), H = Math.max(box.clientHeight, 160), L = 58, R = 12, T = m.single ? 30 : 18, B = 34, n = m.points.length, k = m.series.length;
         var all = [].concat.apply([], m.series.map(function (s) { return s.values; })), ys = ticks(Math.min.apply(null, all), Math.max.apply(null, all) || (m.amount ? 1e6 : 0));
         var slot0 = (W - L - R) / n;
         if (k > 1 && !m.compare && Math.min(slot0 * (k > 5 ? .9 : .74), k * 22) / k < 9 && all.every(function (v) { return v >= 0; })) { drawStack(box, m); return; }
-        var y0 = ys[0], y1 = ys[ys.length - 1], slot = (W - L - R) / n, gw = Math.min(slot * (k > 5 ? .9 : .74), k * (m.amount ? 72 : m.single ? 44 : 22)), bw = gw / k;
+        var y0 = ys[0], y1 = ys[ys.length - 1], slot = (W - L - R) / n, gw = Math.min(slot * (k > 5 ? .9 : .74), k * (m.amount ? 72 : m.single || m.wide ? 44 : 22)), bw = gw / k;
         function Y(v) { return T + (y1 - v) * (H - T - B) / (y1 - y0 || 1); }
         var root = svg('svg', { 'class': 'sc-svg', width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, tabindex: 0, role: 'img', 'aria-label': m.sub + '. Số liệu đầy đủ ở bảng bên cạnh.' }, box);
         grid(root, ys, Y, L, W, R);
@@ -312,7 +312,7 @@
             var gx = L + i * slot + (slot - gw) / 2;
             m.series.forEach(function (s, j) {
                 var d = barPath(gx + j * bw + 1, Math.max(bw - 2, 1), Y(s.values[i]), Y(0));
-                if (d) svg('path', { d: d, fill: s.color, 'class': 'sc-col' }, root);
+                if (d) svg('path', { d: d, fill: m.rainbow ? SERIES[i % SERIES.length] : s.color, 'class': 'sc-col' }, root);
             });
             if (m.amount) {
                 var a = m.series[0].values[i];
@@ -331,7 +331,7 @@
             hover.setAttribute('x', L + i * slot); hover.setAttribute('visibility', 'visible');
             fillTip(tip, m.points[i].tip, m.series.map(function (s, j) {
                 var d = m.compare ? (j === 1 ? delta(s.values[i], m.series[0].values[i]) : null) : i ? delta(s.values[i], s.values[i - 1]) : null;
-                return { v: money(s.values[i]), name: s.name, color: s.color, d: d };
+                return { v: money(s.values[i]), name: s.name, color: m.rainbow ? SERIES[i % SERIES.length] : s.color, d: d };
             }));
             placeTip(tip, box, L + i * slot + slot / 2, T + (H - T - B) / 2);
         }, function () { tip.hidden = true; hover.setAttribute('visibility', 'hidden'); });
@@ -367,7 +367,7 @@
     }
 
     var printHooks = [];
-    // Vẽ biểu đồ của một cặp bảng - biểu đồ: thẻ số, biểu đồ, chú giải; bảng nhiều đối tượng có ô chọn Top 5 (sản phẩm Top 10) / từng dòng, bấm dòng trong bảng cũng xem riêng dòng đó.
+    // Vẽ biểu đồ của một cặp bảng - biểu đồ: thẻ số, biểu đồ, chú giải; bảng nhiều đối tượng có ô chọn Top 5 (sản phẩm Top 5) / từng dòng, bấm dòng trong bảng cũng xem riêng dòng đó.
     function setup(pair) {
         var table = pair.querySelector('table[data-chart]'), card = pair.querySelector('.stat-chart');
         if (!table || !card) return;
@@ -456,6 +456,129 @@
         else window.addEventListener('resize', draw);
     }
     document.querySelectorAll('.stat-pair').forEach(setup);
+
+    var OV = ['#2f6fd6', '#0e9384'];
+    // Biểu đồ xu hướng của Báo cáo tổng hợp (giống mẫu): doanh thu là cột (mode "bar") hoặc đường tô nhạt (mode "line"), lợi nhuận gộp luôn là đường có chấm; rê chuột hiện số hóa đơn, doanh thu, lợi nhuận.
+    function drawTrend(box, pts, mode) {
+        box.textContent = '';
+        var W = Math.max(box.clientWidth, 260), H = Math.max(box.clientHeight, 220), L = 58, R = 14, T = 14, B = 34, n = pts.length;
+        if (!n) { box.appendChild(el('p', 'empty', 'Không có dữ liệu trong khoảng thời gian này.')); return; }
+        var rev = pts.map(function (p) { return +p[1]; }), pro = pts.map(function (p) { return +p[2]; });
+        var ys = ticks(Math.min.apply(null, pro.concat([0])), Math.max.apply(null, rev.concat(pro)) || 1e6), y0 = ys[0], y1 = ys[ys.length - 1];
+        var slot = (W - L - R) / n, bw = Math.min(slot * .56, 46);
+        function X(i) { return L + i * slot + slot / 2; }
+        function Y(v) { return T + (y1 - v) * (H - T - B) / (y1 - y0 || 1); }
+        var root = svg('svg', { 'class': 'sc-svg', width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, tabindex: 0, role: 'img', 'aria-label': 'Doanh thu và lợi nhuận gộp theo kỳ. Số liệu đầy đủ ở bảng bên dưới.' }, box);
+        grid(root, ys, Y, L, W, R);
+        var hover = svg('rect', { y: T - 6, height: H - T - B + 6, width: slot, rx: 6, 'class': 'sc-hover', visibility: 'hidden' }, root);
+        // Đường nối các điểm của một chuỗi giá trị.
+        function path(vs) { return vs.map(function (v, i) { return (i ? 'L' : 'M') + X(i) + ' ' + Y(v); }).join(''); }
+        if (mode === 'line') {
+            svg('path', { d: path(rev) + 'L' + X(n - 1) + ' ' + Y(0) + 'L' + X(0) + ' ' + Y(0) + 'Z', fill: OV[0], opacity: .12 }, root);
+            svg('path', { d: path(rev), fill: 'none', stroke: OV[0], 'stroke-width': 2, 'stroke-linejoin': 'round' }, root);
+        } else rev.forEach(function (v, i) { var d = barPath(X(i) - bw / 2, bw, Y(v), Y(0)); if (d) svg('path', { d: d, fill: OV[0], opacity: .88, 'class': 'sc-col' }, root); });
+        svg('path', { d: path(pro), fill: 'none', stroke: OV[1], 'stroke-width': 2.5, 'stroke-linejoin': 'round' }, root);
+        pro.forEach(function (v, i) { svg('circle', { cx: X(i), cy: Y(v), r: n <= 24 ? 4 : 3, fill: OV[1], stroke: '#fff', 'stroke-width': 1.5 }, root); });
+        var every = Math.max(1, Math.ceil(n / Math.max(2, Math.floor((W - L - R) / 56))));
+        pts.forEach(function (p, i) { if (i % every === 0) svg('text', { x: X(i), y: H - 10, 'text-anchor': 'middle', 'class': 'axis' }, root, String(p[0]).replace('Tháng ', 'T').replace('Quý ', 'Q')); });
+        var tip = el('div', 'sc-tip');
+        tip.hidden = true;
+        box.appendChild(tip);
+        interact(root, n, function (x) { return Math.floor((x - L) / slot); }, function (i) {
+            hover.setAttribute('x', L + i * slot); hover.setAttribute('visibility', 'visible');
+            fillTip(tip, pts[i][0] + ' · ' + (+pts[i][3]).toLocaleString('vi-VN') + ' hóa đơn', [
+                { v: money(rev[i]), name: 'Doanh thu', color: OV[0], d: i ? delta(rev[i], rev[i - 1]) : null },
+                { v: money(pro[i]), name: 'Lợi nhuận gộp', color: OV[1], d: i ? delta(pro[i], pro[i - 1]) : null }]);
+            placeTip(tip, box, X(i), T + (H - T - B) / 2);
+        }, function () { tip.hidden = true; hover.setAttribute('visibility', 'hidden'); });
+    }
+    // Biểu đồ tròn rỗng cơ cấu doanh thu theo loại sản phẩm: khoét 66%, viền trắng 2px giữa các phần, giữa ghi tổng; rê chuột hiện tên, tiền và tỷ trọng.
+    function drawDonut(box, items, colors) {
+        box.textContent = '';
+        var total = sum(items.map(function (x) { return +x[1]; }));
+        if (!total) return;
+        var S = Math.min(box.clientWidth || 220, 220), c = S / 2, r = S / 2 - 4, r0 = r * .66, a = -Math.PI / 2;
+        var root = svg('svg', { 'class': 'ov-donut-svg', width: S, height: S, viewBox: '0 0 ' + S + ' ' + S, role: 'img', 'aria-label': 'Tỷ trọng doanh thu theo loại sản phẩm. Số liệu ở danh sách bên dưới.' }, box);
+        var tip = el('div', 'sc-tip');
+        tip.hidden = true;
+        box.appendChild(tip);
+        // Tọa độ điểm trên vòng tròn bán kính rr ở góc t.
+        function pt(rr, t) { return (c + rr * Math.cos(t)) + ' ' + (c + rr * Math.sin(t)); }
+        items.forEach(function (x, i) {
+            var v = +x[1], b = a + v / total * Math.PI * 2, big = b - a > Math.PI ? 1 : 0;
+            var d = v / total > .9999 ? 'M' + pt(r, a) + 'A' + r + ' ' + r + ' 0 1 1 ' + pt(r, a + Math.PI * 1.9999) + 'L' + pt(r0, a + Math.PI * 1.9999) + 'A' + r0 + ' ' + r0 + ' 0 1 0 ' + pt(r0, a) + 'Z'
+                : 'M' + pt(r, a) + 'A' + r + ' ' + r + ' 0 ' + big + ' 1 ' + pt(r, b) + 'L' + pt(r0, b) + 'A' + r0 + ' ' + r0 + ' 0 ' + big + ' 0 ' + pt(r0, a) + 'Z';
+            var seg = svg('path', { d: d, fill: colors[i % colors.length], stroke: '#fff', 'stroke-width': 2, 'class': 'ov-seg' }, root), mid = (a + b) / 2;
+            seg.addEventListener('pointerenter', function () {
+                fillTip(tip, x[0], [{ v: money(v), name: (v / total * 100).toLocaleString('vi-VN', { maximumFractionDigits: 1 }) + '%', color: colors[i % colors.length] }]);
+                placeTip(tip, box, c + r * .8 * Math.cos(mid) + (box.clientWidth - S) / 2, c + r * .8 * Math.sin(mid));
+            });
+            seg.addEventListener('pointerleave', function () { tip.hidden = true; });
+            a = b;
+        });
+        svg('text', { x: c, y: c - 4, 'text-anchor': 'middle', 'class': 'ov-donut-sub' }, root, 'Tổng doanh thu');
+        svg('text', { x: c, y: c + 18, 'text-anchor': 'middle', 'class': 'ov-donut-val' }, root, compact(total));
+    }
+    // Gắn biểu đồ các tab làm theo mẫu: xu hướng (nút Cột & Đường / Đường xu hướng), biểu đồ tròn, cột doanh thu nhân viên kỳ này - kỳ trước; vẽ lại khi đổi kích thước.
+    (function () {
+        var trend = document.querySelector('.ov-trend'), donut = document.querySelector('.ov-donut'), bars = document.querySelector('.em-bars');
+        if (!trend && !donut && !bars) return;
+        var pts = trend ? JSON.parse(trend.dataset.points || '[]') : [], mode = 'bar', items = donut ? JSON.parse(donut.dataset.items || '[]') : [], colors = donut ? donut.dataset.colors.split(',') : [];
+        var emp = bars ? JSON.parse(bars.dataset.points || '[]') : [];
+        // Tên ngắn dưới cột: 2 chữ cuối của họ tên, tên đầy đủ hiện trong hộp chú giải.
+        function short(n) { var w = n.split(' '); return w.slice(-2).join(' '); }
+        // Vẽ lại các biểu đồ có trên trang theo kích thước hiện tại.
+        function draw() {
+            if (trend) drawTrend(trend, pts, mode);
+            if (donut) drawDonut(donut, items, colors);
+            if (bars) {
+                bars.textContent = '';
+                if (!emp.length) { bars.appendChild(el('p', 'empty', 'Không có dữ liệu trong khoảng thời gian này.')); return; }
+                drawColumns(bars, {
+                    compare: true, wide: true, sub: 'Doanh thu kỳ này và kỳ trước của từng nhân viên',
+                    points: emp.map(function (x) { return { label: short(x[0]), tip: x[0] }; }),
+                    series: [{ name: 'Doanh thu kỳ này', color: OV[0], values: emp.map(function (x) { return +x[1]; }) }, { name: 'Kỳ trước', color: '#cbd5e1', values: emp.map(function (x) { return +x[2]; }) }]
+                });
+            }
+        }
+        document.querySelectorAll('.ov-toggle button').forEach(function (b) {
+            b.addEventListener('click', function () {
+                mode = b.dataset.mode;
+                document.querySelectorAll('.ov-toggle button').forEach(function (x) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+                draw();
+            });
+        });
+        draw();
+        var watch = trend || bars || donut, w = watch.clientWidth;
+        if (window.ResizeObserver) new ResizeObserver(function () { if (watch.clientWidth !== w) { w = watch.clientWidth; draw(); } }).observe(watch);
+        window.addEventListener('beforeprint', draw);
+        window.addEventListener('afterprint', draw);
+    })();
+
+    // Lọc và phân trang bảng của tab Theo nhân viên / Theo khách hàng: ô tìm (data-q), ô chọn lọc theo thuộc tính data-*, bảng có data-page thì hiện từng trang và nút Xem thêm.
+    document.querySelectorAll('.ov-tbl[id]').forEach(function (table) {
+        var id = table.id, rows = [].slice.call(table.tBodies[0].rows).filter(function (r) { return r.dataset.q != null || r.dataset.pos != null || r.dataset.tier != null; });
+        var q = document.querySelector('.js-tf-q[data-target="' + id + '"]'), pick = document.querySelector('.js-tf-pick[data-target="' + id + '"]');
+        var more = document.querySelector('.js-tf-more[data-target="' + id + '"]'), info = document.querySelector('.js-tf-info[data-target="' + id + '"]');
+        var step = +table.dataset.page || 0, limit = step;
+        // Ẩn hiện dòng theo ô tìm, ô lọc và số dòng đang cho xem.
+        function apply() {
+            var text = q ? q.value.trim().toLowerCase() : '', val = pick ? pick.value : '', attr = pick ? pick.dataset.attr : '', shown = 0, match = 0;
+            rows.forEach(function (r) {
+                var ok = (!text || (r.dataset.q || '').indexOf(text) >= 0) && (!val || r.dataset[attr] === val);
+                if (ok) match++;
+                var show = ok && (!step || match <= limit);
+                r.hidden = !show;
+                if (show) shown++;
+            });
+            if (more) more.hidden = !step || shown >= match;
+            if (info) info.textContent = 'Đang hiện ' + shown + ' / ' + match + ' khách hàng';
+        }
+        if (q) q.addEventListener('input', function () { limit = step; apply(); });
+        if (pick) pick.addEventListener('change', function () { limit = step; apply(); });
+        if (more) more.addEventListener('click', function () { limit += step; apply(); });
+        apply();
+    });
     // Thu nhỏ một cặp bảng - biểu đồ qua --pz, bắt đầu từ tỉ lệ z0 (vẽ lại biểu đồ rộng 1000 / tỉ lệ) tới khi cao không quá p.lim (705px là một trang A4 ngang, cặp đầu trừ phần tiêu đề báo cáo); trả 0 khi phải nhỏ hơn 50%.
     function fitOne(p, z0) {
         var z = z0 || 1;

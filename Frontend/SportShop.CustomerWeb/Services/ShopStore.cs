@@ -136,9 +136,6 @@ public class ShopStore(IConfiguration config, CartStore carts, CatalogCache cata
             .Select(r => new PromoInfo(S(r, "ma_voucher"), S(r, "ten_ctkm"), D(r, "phan_tram_giam"), ND(r, "gia_tri_giam_toi_da"), NS(r, "hang_ap_dung"), T(r, "ngay_ket_thuc"))).ToList();
     }
 
-    // Các mã khách dùng được cho đơn hiện tại (app mobile dùng), lấy từ PromoChoices().
-    public List<UsablePromo> UsablePromos(int customerId, decimal subtotal) => PromoChoices(customerId, subtotal).Usable;
-
     // Chia voucher đang hiệu lực (Promos()) theo kết quả ApplyVoucher(): mã dùng được sắp theo số tiền giảm nhiều nhất, mã chưa dùng được kèm lý do để trang thanh toán hiện mờ.
     public (List<UsablePromo> Usable, List<UnavailablePromo> Unavailable) PromoChoices(int customerId, decimal subtotal)
     {
@@ -689,13 +686,6 @@ public class ShopStore(IConfiguration config, CartStore carts, CatalogCache cata
             Subtotal = D(o, "tam_tinh"), Discount = D(o, "tong_tien_giam_gia"), Ship = D(o, "phi_ship"), Total = D(o, "tong_thanh_toan"), Invoice = NS(o, "so_hoa_don"),
             Lines = lines[I(o, "ma_don_hang")].ToList(),
         }).ToList();
-    }
-
-    // Đếm đơn của khách trong DON_HANG, lọc theo trạng thái; OrdersController của API dùng để phân trang.
-    public long OrderCount(int customerId, string? status = null)
-    {
-        using var c = Open();
-        return c.ExecuteScalar<long>("SELECT COUNT(*) FROM DON_HANG WHERE ma_khach_hang=@customerId AND (@status IS NULL OR trang_thai_don_hang=@status)",new {customerId,status});
     }
 
     // Khách hủy đơn: chỉ khi đơn còn cho_xac_nhan; trong transaction cộng lại tồn kho BIEN_THE_SP, chuyển DON_HANG sang da_huy và VAN_CHUYEN sang that_bai.

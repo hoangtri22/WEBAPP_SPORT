@@ -4,7 +4,4 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
-  <ItemGroup>
-    <ProjectReference Include="../SportShop.Contracts/SportShop.Contracts.csproj" />
-  </ItemGroup>
 </Project>

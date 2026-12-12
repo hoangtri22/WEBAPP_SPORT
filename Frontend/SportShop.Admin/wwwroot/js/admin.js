@@ -1,14 +1,15 @@
 
-// Giữ lựa chọn thu gọn menu khi tải lại; mặc định thu gọn ở màn 901–1280px (laptop nhỏ, phóng to 125–150%) để bảng và khung chi tiết đủ chỗ.
+// Giữ lựa chọn thu gọn menu khi tải lại; mặc định thu gọn ở màn 901–1280px để bảng và khung chi tiết đủ chỗ; trang có data-fold-nav (Thống kê) luôn mở ở dạng thu gọn, bấm nút chỉ đổi tạm, không lưu.
 (function () {
     var key = 'sportshop-admin-nav-collapsed';
     var preferred = null;
     try { preferred = localStorage.getItem(key); } catch (e) { }
-    var mid = window.matchMedia('(min-width: 901px) and (max-width: 1280px)');
+    var mid = window.matchMedia('(min-width: 901px) and (max-width: 1280px)'), fold = document.querySelector('[data-fold-nav]') ? true : null;
     function fit() {
-        document.body.classList.toggle('collapsed', window.innerWidth > 900 && (preferred === null ? mid.matches : preferred === 'true'));
+        document.body.classList.toggle('collapsed', window.innerWidth > 900 && (fold !== null ? fold : preferred === null ? mid.matches : preferred === 'true'));
     }
     function remember(collapsed) {
+        if (fold !== null) { fold = collapsed; document.body.classList.toggle('collapsed', collapsed); return; }
         preferred = String(collapsed);
         document.body.classList.toggle('collapsed', collapsed);
         try { localStorage.setItem(key, preferred); } catch (e) { }
@@ -53,6 +54,75 @@ try {
     var flash = sessionStorage.getItem('flash');
     if (flash) { sessionStorage.removeItem('flash'); setTimeout(function () { showToast(flash); }, 150); }
 } catch (e) { }
+
+// Ô chọn sản phẩm của dòng đơn hàng: gõ mã SP / BT hoặc tên (không phân biệt dấu, SearchKit.matches()) để lọc danh sách, chọn thì gán vào select ẩn .js-variant và bắn change để tính tiền.
+function productPicker(line) {
+    var select = line.querySelector('.js-variant'), input = line.querySelector('.p-pick-input'), list = line.querySelector('.p-pick-list');
+    if (!select || !input || !list) return;
+    var MAX = 60, items = [], at = -1;
+    var opts = Array.prototype.filter.call(select.options, function (o) { return o.value; });
+    var match = window.SearchKit ? SearchKit.matches : function (t, q) { return t.toLowerCase().indexOf(q.toLowerCase()) >= 0; };
+    list.id = 'pick-' + Math.random().toString(36).slice(2);
+    input.setAttribute('aria-controls', list.id);
+    // Tên đang chọn trong select ẩn, rỗng khi chưa chọn.
+    function chosenLabel() { var o = select.selectedOptions[0]; return o && o.value ? o.textContent.trim() : ''; }
+    // Dựng danh sách gợi ý theo từ khóa: giá bán, tồn kho từ data-info; tối đa MAX dòng để danh sách gọn.
+    function render() {
+        var q = input.value.trim(), hits = opts.filter(function (o) { return match(o.textContent + ' ' + (o.dataset.code || ''), q); });
+        items = hits.slice(0, MAX);
+        list.textContent = '';
+        items.forEach(function (o, i) {
+            var p = (o.dataset.info || '').split('|'), stock = parseInt(p[1], 10) || 0, li = document.createElement('li');
+            li.className = 'p-pick-item' + (stock <= 0 ? ' out' : '') + (o.value === select.value ? ' sel' : '');
+            li.setAttribute('role', 'option');
+            li.id = list.id + '-' + i;
+            li.innerHTML = '<span></span><small></small>';
+            li.firstChild.textContent = o.textContent.trim() + ' · ' + (o.dataset.code || '');
+            li.lastChild.textContent = money(parseFloat(p[0]) || 0) + ' · ' + (stock > 0 ? 'Tồn ' + stock : 'Hết hàng');
+            li.addEventListener('mousedown', function (e) { e.preventDefault(); choose(o); });
+            list.appendChild(li);
+        });
+        if (items.length === 0) list.innerHTML = '<li class="p-pick-none">Không tìm thấy sản phẩm phù hợp.</li>';
+        else if (hits.length > MAX) { var more = document.createElement('li'); more.className = 'p-pick-none'; more.textContent = 'Còn ' + (hits.length - MAX) + ' sản phẩm khác, gõ thêm để thu hẹp.'; list.appendChild(more); }
+        at = items.length ? 0 : -1;
+        mark();
+        list.hidden = false;
+        input.setAttribute('aria-expanded', 'true');
+    }
+    // Tô dòng đang trỏ bằng phím lên / xuống.
+    function mark() {
+        Array.prototype.forEach.call(list.querySelectorAll('.p-pick-item'), function (li, i) { li.classList.toggle('on', i === at); if (i === at) li.scrollIntoView({ block: 'nearest' }); });
+        if (at >= 0) input.setAttribute('aria-activedescendant', list.id + '-' + at); else input.removeAttribute('aria-activedescendant');
+    }
+    // Đóng danh sách; trả ô nhập về tên đang chọn để không lệch với giá trị sẽ gửi đi.
+    function close() {
+        list.hidden = true;
+        input.setAttribute('aria-expanded', 'false');
+        if (input.value.trim() === '') { if (select.value) { select.value = ''; select.dispatchEvent(new Event('change')); } }
+        else input.value = chosenLabel();
+    }
+    // Chọn một biến thể: gán select ẩn rồi bắn change để admin.js tính tiền và giới hạn số lượng theo tồn.
+    function choose(o) {
+        select.value = o.value;
+        input.value = chosenLabel();
+        select.dispatchEvent(new Event('change'));
+        list.hidden = true;
+        input.setAttribute('aria-expanded', 'false');
+    }
+    input.addEventListener('focus', function () { input.select(); render(); });
+    input.addEventListener('input', render);
+    input.addEventListener('blur', close);
+    input.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            if (list.hidden) { render(); return; }
+            if (items.length) { at = (at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length; mark(); }
+        } else if (e.key === 'Enter') {
+            if (!list.hidden && at >= 0) { e.preventDefault(); choose(items[at]); }
+        } else if (e.key === 'Escape' && !list.hidden) { e.preventDefault(); e.stopPropagation(); input.value = chosenLabel(); list.hidden = true; input.setAttribute('aria-expanded', 'false'); }
+    });
+    input.value = chosenLabel();
+}
 
 // Lấy token chống giả mạo từ input __RequestVerificationToken trong trang.
 function antiToken() {
@@ -346,6 +416,7 @@ function initForm(form) {
                 if (kind === 'order') line.querySelector('.js-qty').max = info(line).stock || '';
                 recalc();
             });
+            if (kind === 'order') productPicker(line);
             line.addEventListener('input', recalc);
             line.querySelector('.js-remove-line').addEventListener('click', function () {
                 if (body.children.length > 1) line.remove();
@@ -594,8 +665,8 @@ function initForm(form) {
     });
 }
 
-// Vẽ nút phân trang vào pagerEl; bấm nút thì gọi go(trang), dùng chung cho bảng .dtable và pagePlainTables().
-function drawPager(pagerEl, page, pages, go) {
+// Vẽ nút phân trang vào pagerEl; bấm nút thì gọi go(trang), dùng chung cho bảng .dtable và pagePlainTables(); words = true thì nút đầu / cuối ghi "Trước" / "Sau" thay cho mũi tên.
+function drawPager(pagerEl, page, pages, go, words) {
     pagerEl.innerHTML = '';
     // Thêm một nút phân trang.
     function add(label, target, disabled, on) {
@@ -606,7 +677,7 @@ function drawPager(pagerEl, page, pages, go) {
     }
     // Thêm dấu … giữa các nhóm số trang.
     function gap() { var s = document.createElement('span'); s.className = 'pager-gap'; s.textContent = '…'; pagerEl.appendChild(s); }
-    add('&lsaquo;', page - 1, page === 1);
+    add(words ? 'Trước' : '&lsaquo;', page - 1, page === 1);
     // Nhiều trang thì chỉ hiện trang đầu, cuối và hai trang quanh trang đang xem để thanh phân trang không xuống dòng.
     var last = 0;
     for (var p = 1; p <= pages; p++) {
@@ -615,7 +686,7 @@ function drawPager(pagerEl, page, pages, go) {
         add(String(p), p, false, p === page);
         last = p;
     }
-    add('&rsaquo;', page + 1, page === pages);
+    add(words ? 'Sau' : '&rsaquo;', page + 1, page === pages);
 }
 
 // Phân trang bảng .tbl chưa có thanh phân trang (Tổng quan, Báo cáo, chi tiết, bảng Sản phẩm): 15 hàng mỗi trang hoặc data-pagesize, bỏ bảng .mini; hàng bị lọc ẩn không tính, trang lọc gọi table._repage().
@@ -657,11 +728,24 @@ root.querySelectorAll('.dtable').forEach(function (card) {
     var search = card.querySelector('.search input');
     var countEl = card.querySelector('.count');
     var pagerEl = card.querySelector('.pager');
-    var state = { q: '', page: 1 };
+    var state = { q: '', page: 1, tab: '' };
+    var noun = card.dataset.noun, tabs = card.querySelector('.seg-tabs');
 
     if (!pagerEl) return;
     card._state = state;
     var adv = SearchKit.advancedPanel(card, rows, function () { state.page = 1; render(); });
+    // Thanh tab trạng thái (.seg-tabs, trang Đơn hàng): đặt cùng hàng với dòng "Tìm thấy" của bộ lọc; bấm tab thì chỉ giữ hàng có ô cột data-col đúng nhãn tab.
+    if (tabs) {
+        var flBar = card.querySelector('.adv-panel .fl-bar');
+        if (flBar) flBar.parentNode.insertBefore(tabs, flBar);
+        tabs.addEventListener('click', function (e) {
+            var b = e.target.closest('button[data-v]');
+            if (!b) return;
+            state.tab = b.dataset.v; state.page = 1;
+            tabs.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', x === b ? 'true' : 'false'); });
+            render();
+        });
+    }
 
     if (search) search.addEventListener('input', function () { state.q = search.value; state.page = 1; render(); });
 
@@ -670,7 +754,8 @@ root.querySelectorAll('.dtable').forEach(function (card) {
         var matched = rows.filter(function (tr) {
             var okQ = SearchKit.matches(tr.textContent + ' ' + (tr.getAttribute('data-search') || ''), state.q);
             var okA = !adv || adv.matches(tr);
-            return okQ && okA;
+            var okT = !state.tab || (tr.children[+tabs.dataset.col] || tr).textContent.trim() === state.tab;
+            return okQ && okA && okT;
         });
         if (adv && adv.setResult) adv.setResult(matched.length, rows.length);
         var pages = Math.max(1, Math.ceil(matched.length / pageSize));
@@ -680,9 +765,9 @@ root.querySelectorAll('.dtable').forEach(function (card) {
         matched.slice(from, from + pageSize).forEach(function (tr) { tr.style.display = ''; });
 
         var shownTo = Math.min(matched.length, from + pageSize);
-        countEl.textContent = matched.length === 0 ? 'Không có kết quả' : 'Hiển thị ' + (from + 1) + '–' + shownTo + ' trong ' + matched.length + ' kết quả';
+        countEl.textContent = matched.length === 0 ? 'Không có kết quả' : 'Hiển thị ' + (from + 1) + '–' + shownTo + (noun ? ' trong tổng số ' + matched.length + ' ' + noun : ' trong ' + matched.length + ' kết quả');
 
-        drawPager(pagerEl, state.page, pages, function (page) { state.page = page; render(); });
+        drawPager(pagerEl, state.page, pages, function (page) { state.page = page; render(); }, !!noun);
     }
     card._render = render;
     render();
@@ -709,7 +794,7 @@ pagePlainTables(document);
     });
 })();
 
-// Nút "In hóa đơn" (data-print-invoice) ở trang chi tiết đơn và khung xem nhanh: nạp mẫu in /Orders/Print vào iframe ẩn rồi gọi print(), để bản in chỉ có hóa đơn thay vì cả màn hình quản trị.
+// Nút "In đơn hàng" / "In hóa đơn" (data-print-invoice): nạp mẫu in /Orders/Print (trang Đơn hàng thêm kind=order) vào iframe ẩn rồi gọi print(), để bản in chỉ có phiếu thay vì cả màn hình quản trị.
 document.addEventListener('click', function (e) {
     var btn = e.target.closest('[data-print-invoice]');
     if (!btn || btn.disabled) return;
@@ -820,7 +905,7 @@ document.addEventListener('click', function (e) {
         panel.innerHTML = cache[url];
         pagePlainTables(panel);
         // Khung chi tiết đơn hàng (Quản lý đơn đặt hàng và giao hàng) dùng giao diện rộng và gọn riêng (.peek-order).
-        var isOrder = Array.prototype.some.call(panel.querySelectorAll('.card-title'), function (el) { return el.textContent.trim() === 'Chi tiết đơn hàng'; });
+        var isOrder = Array.prototype.some.call(panel.querySelectorAll('.card-title'), function (el) { return el.textContent.trim().indexOf('Chi tiết đơn hàng') === 0; });
         panel.classList.toggle('peek-order', isOrder);
         document.body.classList.toggle('peek-order-open', isOrder);
         // Danh sách ít cột (như Loại sản phẩm, tối đa 5 cột) thì thu hẹp bảng bên trái, cho khung chi tiết rộng ra (.peek-wide) để bảng con bên trong không phải kéo ngang.
@@ -831,6 +916,8 @@ document.addEventListener('click', function (e) {
         document.body.classList.add('peek-open');
         foldNav();
         place();
+        // Menu trái vừa thu gọn có hiệu ứng nên tiêu đề trang đổi chiều cao sau đó; đặt lại mép trên khi hiệu ứng xong.
+        setTimeout(place, 320);
     }
     // Mở chi tiết của dòng tr: dùng bản đã lưu hoặc tải qua fetch.
     function open(tr) {
@@ -857,7 +944,7 @@ document.addEventListener('click', function (e) {
         var box = document.createElement('div'); box.innerHTML = html;
         var grid = box.querySelector('.grid2'), detail = box.querySelector(':scope > section.card');
         var title = detail && detail.querySelector('.card-title');
-        var name = title ? title.textContent.trim() : '', isOrder = name === 'Chi tiết đơn hàng';
+        var name = title ? title.textContent.trim() : '', isOrder = name.indexOf('Chi tiết đơn hàng') === 0;
         if (!grid || !detail || grid.children.length < 2 || !(isOrder || name === 'Chi tiết phiếu nhập')) return html;
         if (isOrder) grid.appendChild(grid.children[0]);
         grid.parentNode.insertBefore(detail, grid);

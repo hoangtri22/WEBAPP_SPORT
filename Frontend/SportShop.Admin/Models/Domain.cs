@@ -11,10 +11,10 @@ public record Category(int Id, string Name);
 public record ReportOrder(DateTime Date, decimal Revenue, decimal Cost);
 // Số liệu bán của một sản phẩm trên trang Báo cáo.
 public record ReportProduct(string Name, int Qty, decimal Revenue, decimal Cost);
-// Một hóa đơn dùng cho trang Thống kê doanh thu.
-public record InvoiceRow(string Number, DateTime Date, decimal Total, string Employee, string Customer);
-// Một dòng hóa đơn dùng cho bảng theo sản phẩm, bảng theo danh mục và Top 10 sản phẩm bán chạy của trang Thống kê doanh thu.
-public record InvoiceLine(DateTime Date, string Product, decimal Amount, int Qty, string Category);
+// Một hóa đơn dùng cho trang Thống kê doanh thu; EmpId null là đơn đặt online chưa gán nhân viên.
+public record InvoiceRow(string Number, DateTime Date, decimal Total, string Employee, string Customer, int? EmpId = null, int CusId = 0);
+// Một dòng hóa đơn dùng cho bảng theo sản phẩm, bảng theo danh mục và Top 10 sản phẩm bán chạy của trang Thống kê doanh thu; Cost là giá vốn cả dòng.
+public record InvoiceLine(DateTime Date, string Product, decimal Amount, int Qty, string Category, decimal Cost = 0);
 // Một phiếu nhập dùng để tính tổng chi.
 public record ImportRow(DateTime Date, decimal Total);
 

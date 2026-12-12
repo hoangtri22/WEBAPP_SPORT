@@ -134,26 +134,28 @@ public class ShopData
     // Thống kê tổng tiền hóa đơn: mỗi hóa đơn một dòng (số hóa đơn, ngày xuất, tổng thanh toán, nhân viên lập đơn, khách hàng); nạp một lần rồi cất vào DataCache 10 phút, các bảng thống kê cộng dồn trong bộ nhớ (đổi khoảng ngày / nhóm không truy vấn lại).
     public List<InvoiceRow> InvoiceRows() =>
         _cache.Get<List<InvoiceRow>>("invoiceRows") ?? _cache.Put("invoiceRows", Query("""
-            SELECT hd.so_hoa_don, hd.ngay_xuat, hd.tong_thanh_toan,
+            SELECT hd.so_hoa_don, hd.ngay_xuat, hd.tong_thanh_toan, dh.ma_nhan_vien, dh.ma_khach_hang,
                    CONCAT(nv.ho_lot, ' ', nv.ten) AS nhan_vien, CONCAT(kh.ho_lot, ' ', kh.ten) AS khach_hang
             FROM HOA_DON hd
             JOIN DON_HANG dh ON dh.ma_don_hang = hd.ma_don_hang
             JOIN KHACH_HANG kh ON kh.ma_khach_hang = dh.ma_khach_hang
             LEFT JOIN NHAN_VIEN nv ON nv.ma_nhan_vien = dh.ma_nhan_vien
             ORDER BY hd.ngay_xuat, hd.ma_hoa_don
-            """).Select(r => new InvoiceRow(S(r, "so_hoa_don"), T(r, "ngay_xuat"), M(r, "tong_thanh_toan"), S(r, "nhan_vien"), S(r, "khach_hang"))).ToList(), DataCache.LongAge);
+            """).Select(r => new InvoiceRow(S(r, "so_hoa_don"), T(r, "ngay_xuat"), M(r, "tong_thanh_toan"), S(r, "nhan_vien"), S(r, "khach_hang"), NI(r, "ma_nhan_vien"), I(r, "ma_khach_hang"))).ToList(), DataCache.LongAge);
 
-    // Thống kê theo sản phẩm: mỗi dòng chi tiết đơn hàng của đơn đã có hóa đơn (ngày xuất hóa đơn, tên sản phẩm, thành tiền dòng, số lượng, loại sản phẩm); cất vào DataCache như InvoiceRows().
+    // Thống kê theo sản phẩm: mỗi dòng chi tiết đơn hàng của đơn đã có hóa đơn (ngày xuất, sản phẩm, thành tiền, số lượng, loại, giá vốn lấy từ CHI_TIET_HOA_DON.gia_von lúc bán); cất vào DataCache như InvoiceRows().
     public List<InvoiceLine> InvoiceLines() =>
         _cache.Get<List<InvoiceLine>>("invoiceLines") ?? _cache.Put("invoiceLines", Query("""
-            SELECT hd.ngay_xuat, sp.ten_san_pham, ct.thanh_tien, ct.so_luong, l.ten_loai
+            SELECT hd.ngay_xuat, sp.ten_san_pham, ct.thanh_tien, ct.so_luong, l.ten_loai,
+                   COALESCE(cth.gia_von, bt.gia_von) * ct.so_luong AS gia_von
             FROM HOA_DON hd
             JOIN CHI_TIET_DON_HANG ct ON ct.ma_don_hang = hd.ma_don_hang
             JOIN BIEN_THE_SP bt ON bt.ma_bien_the = ct.ma_bien_the
+            LEFT JOIN CHI_TIET_HOA_DON cth ON cth.ma_hoa_don = hd.ma_hoa_don AND cth.ma_bien_the = ct.ma_bien_the
             JOIN SAN_PHAM sp ON sp.ma_san_pham = bt.ma_san_pham
             JOIN LOAI_SP l ON l.ma_loai = sp.ma_loai
             ORDER BY hd.ngay_xuat
-            """).Select(r => new InvoiceLine(T(r, "ngay_xuat"), S(r, "ten_san_pham"), M(r, "thanh_tien"), I(r, "so_luong"), S(r, "ten_loai"))).ToList(), DataCache.LongAge);
+            """).Select(r => new InvoiceLine(T(r, "ngay_xuat"), S(r, "ten_san_pham"), M(r, "thanh_tien"), I(r, "so_luong"), S(r, "ten_loai"), M(r, "gia_von"))).ToList(), DataCache.LongAge);
 
     // Nhà cung cấp của lần nhập gần nhất cho từng sản phẩm (qua các phiếu nhập), dùng cho bộ lọc nâng cao của trang Quản lý sản phẩm.
     public Dictionary<int, string> ProductSuppliers()

@@ -159,6 +159,8 @@
         var item = e.target.closest('.promo-item');
         if (!item) return;
         e.preventDefault();
+        // Mở chi tiết chương trình thì thu menu trái thành thanh biểu tượng cho cột danh sách và chi tiết đủ rộng, giống khung xem nhanh ở các trang khác.
+        if (window.innerWidth > 900) document.body.classList.add('collapsed');
         list.querySelectorAll('.promo-item').forEach(function (x) { x.classList.toggle('active', x === item); x.setAttribute('aria-current', x === item ? 'true' : 'false'); });
         fetch('/Promotions/DetailPane/' + encodeURIComponent(item.dataset.id), { credentials: 'same-origin' })
             .then(function (r) { if (!r.ok) throw new Error(); return r.text(); })

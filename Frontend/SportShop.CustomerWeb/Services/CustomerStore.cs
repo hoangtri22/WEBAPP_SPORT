@@ -446,7 +446,7 @@ public class CustomerStore(IConfiguration config)
         return null;
     }
 
-    // Gửi phản hồi từ mobile: kiểm tra sản phẩm đã nhận trong đơn da_giao rồi gọi SendFeedback(). Gọi từ FeedbackController của API.
+    // Gửi phản hồi sản phẩm: kiểm tra sản phẩm đã nhận trong đơn da_giao rồi gọi SendFeedback(). Gọi từ CustomerController của web khách.
     public string? AddPurchasedFeedback(int customerId, int productId, int stars, string? content, int? orderId = null)
     {
         // Nội dung không bắt buộc: khách có thể chỉ chấm sao, khi đó lưu chuỗi rỗng (cột noi_dung NOT NULL).
@@ -462,32 +462,6 @@ public class CustomerStore(IConfiguration config)
         if (allowed == 0) return "Bạn chỉ gửi được phản hồi cho sản phẩm đã mua và đã nhận hàng.";
         SendFeedback(customerId, productId, stars, content);
         return null;
-    }
-
-    // Lịch sử phản hồi cho mobile từ PHAN_HOI, kèm trả lời mới nhất trong TRA_LOI_PHAN_HOI.
-    public List<MobileFeedback> MobileFeedbacks(int customerId)
-    {
-        using var c = Open();
-        return c.Query<MobileFeedback>("""
-            SELECT ph.ma_phan_hoi AS Id,ph.ma_san_pham AS ProductId,sp.ten_san_pham AS ProductName,ph.so_sao AS Stars,
-                   ph.noi_dung AS Content,ph.ngay_gui AS SentAt,ph.trang_thai AS Status,
-                   (SELECT t.noi_dung FROM TRA_LOI_PHAN_HOI t WHERE t.ma_phan_hoi=ph.ma_phan_hoi ORDER BY t.ma_tra_loi DESC LIMIT 1) AS Reply
-            FROM PHAN_HOI ph LEFT JOIN SAN_PHAM sp ON sp.ma_san_pham=ph.ma_san_pham
-            WHERE ph.ma_khach_hang=@customerId ORDER BY ph.ma_phan_hoi DESC
-            """, new { customerId }).ToList();
-    }
-
-    // Một phản hồi của khách trả cho API.
-    public sealed class MobileFeedback
-    {
-        public int Id { get; set; }
-        public int? ProductId { get; set; }
-        public string? ProductName { get; set; }
-        public int? Stars { get; set; }
-        public string Content { get; set; } = "";
-        public DateTime SentAt { get; set; }
-        public string Status { get; set; } = "";
-        public string? Reply { get; set; }
     }
 
     // Dòng trạng thái nộp khảo sát đọc bằng Dapper.

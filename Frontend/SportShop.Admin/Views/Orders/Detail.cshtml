@@ -30,8 +30,8 @@ else
         <p class="page-sub">@Fmt.Cell(Fmt.OrderStatus(M.Status)) &nbsp;@Fmt.Cell(Fmt.PayStatus(M.PayStatus))</p>
     </div>
     <div class="head-actions">
-        <button type="button" class="btn-outline" data-crud="edit" data-entity="order" data-id="@M.Id">@Icons.Svg("pencil", 18) Chỉnh sửa</button>
-        <button type="button" class="btn-outline" data-peek-keep data-print-invoice="@Url.Action("Print", "Orders", new { id = M.Code })">@Icons.Svg("printer", 18) In hóa đơn</button>
+        <button type="button" class="btn-outline" data-crud="edit" data-entity="order" data-id="@M.Id" data-peek-drop="@(isInvoicePage ? null : "1")">@Icons.Svg("pencil", 18) Chỉnh sửa</button>
+        <button type="button" class="btn-outline" data-peek-keep data-print-invoice="@Url.Action("Print", "Orders", new { id = M.Code, kind = isInvoicePage ? null : "order" })">@Icons.Svg("printer", 18) @(isInvoicePage ? "In hóa đơn" : "In đơn hàng")</button>
     </div>
 </div>
 
@@ -77,31 +77,64 @@ else
     </section>
 </div>
 
-<section class="card">
-    <div class="card-title">@(isInvoicePage ? "Chi tiết sản phẩm" : "Chi tiết đơn hàng")</div>
-    <div class="table-wrap">
-        <table class="tbl @(isInvoicePage ? "invoice-lines" : "")">
-            @if (isInvoicePage)
-            {
-                <caption class="invoice-caption">Danh sách sản phẩm của hóa đơn @M.Code · Đơn vị tiền: VNĐ</caption>
-                <colgroup><col class="invoice-product" /><col class="invoice-quantity" /><col class="invoice-price" /><col class="invoice-discount" /><col class="invoice-amount" /></colgroup>
-            }
-            <thead><tr><th>Sản phẩm</th><th class="r">Số lượng</th><th class="r">Đơn giá</th><th class="r">Giảm giá</th><th class="r">Thành tiền</th></tr></thead>
-            <tbody>
-                @foreach (var l in M.Lines)
+@if (isInvoicePage)
+{
+    <section class="card">
+        <div class="card-title">@(isInvoicePage ? "Chi tiết sản phẩm" : "Chi tiết đơn hàng")</div>
+        <div class="table-wrap">
+            <table class="tbl @(isInvoicePage ? "invoice-lines" : "")">
+                @if (isInvoicePage)
                 {
-                    <tr><td>@Model.VariantNames[l.VariantId]</td><td class="r">@l.Qty</td><td class="r">@Fmt.Money(l.Price)</td><td class="r">@(l.Discount > 0 ? "-" + Fmt.Money(l.Discount) : "-")</td><td class="r"><b>@Fmt.Money(l.Amount)</b></td></tr>
+                    <caption class="invoice-caption">Danh sách sản phẩm của hóa đơn @M.Code · Đơn vị tiền: VNĐ</caption>
+                    <colgroup><col class="invoice-product" /><col class="invoice-quantity" /><col class="invoice-price" /><col class="invoice-discount" /><col class="invoice-amount" /></colgroup>
                 }
-            </tbody>
-        </table>
-    </div>
-    <div class="sum">
-        <div><span>Tiền hàng</span><span>@Fmt.Money(M.Subtotal)</span></div>
-        <div><span>Giảm giá</span><span>-@Fmt.Money(M.Discount)</span></div>
-        <div><span>Phí vận chuyển</span><span>@Fmt.Money(M.ShipFee)</span></div>
-        <div class="total"><span>Tổng thanh toán</span><span>@Fmt.Money(M.Total).TrimEnd('đ')<sup>đ</sup></span></div>
-    </div>
-</section>
+                <thead><tr><th>Sản phẩm</th><th class="r">Số lượng</th><th class="r">Đơn giá</th><th class="r">Giảm giá</th><th class="r">Thành tiền</th></tr></thead>
+                <tbody>
+                    @foreach (var l in M.Lines)
+                    {
+                        <tr><td>@Model.VariantNames[l.VariantId]</td><td class="r">@l.Qty</td><td class="r">@Fmt.Money(l.Price)</td><td class="r">@(l.Discount > 0 ? "-" + Fmt.Money(l.Discount) : "-")</td><td class="r"><b>@Fmt.Money(l.Amount)</b></td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="sum">
+            <div><span>Tiền hàng</span><span>@Fmt.Money(M.Subtotal)</span></div>
+            <div><span>Giảm giá</span><span>-@Fmt.Money(M.Discount)</span></div>
+            <div><span>Phí vận chuyển</span><span>@Fmt.Money(M.ShipFee)</span></div>
+            <div class="total"><span>Tổng thanh toán</span><span>@Fmt.Money(M.Total).TrimEnd('đ')<sup>đ</sup></span></div>
+        </div>
+    </section>
+}
+else
+{
+    @* Khối Chi tiết đơn hàng: mỗi sản phẩm một thẻ (giá × số lượng, thành tiền), dưới là tiền hàng, giảm giá, phí ship và ô Tổng thanh toán kèm phương thức. *@
+    <section class="card od-lines">
+        <div class="card-title">Chi tiết đơn hàng <span class="od-tag">@M.Lines.Count sản phẩm</span></div>
+        <ul class="od-items">
+            @foreach (var l in M.Lines)
+            {
+                <li>
+                    <span class="od-ic">@Icons.Svg("shopping-bag", 16)</span>
+                    <div class="od-item">
+                        <b>@Model.VariantNames[l.VariantId]</b>
+                        <small>@Fmt.Money(l.Price) × @l.Qty@(l.Discount > 0 ? " · giảm " + Fmt.Money(l.Discount) : "")</small>
+                    </div>
+                    <span class="od-amt">@Fmt.Money(l.Amount)</span>
+                </li>
+            }
+        </ul>
+        <dl class="od-sum">
+            <div><dt>Tiền hàng</dt><dd>@Fmt.Money(M.Subtotal)</dd></div>
+            <div><dt>Giảm giá</dt><dd class="od-minus">@(M.Discount > 0 ? "-" + Fmt.Money(M.Discount) : Fmt.Money(0))</dd></div>
+            <div><dt>Phí vận chuyển</dt><dd>@Fmt.Money(M.ShipFee)</dd></div>
+        </dl>
+        <div class="od-total">
+            <span class="od-ic">@Icons.Svg("wallet", 18)</span>
+            <div><b>Tổng thanh toán</b><small>@M.PayMethod</small></div>
+            <strong>@Fmt.Money(M.Total)</strong>
+        </div>
+    </section>
+}
 @if (isInvoicePage)
 {
     @:</div>

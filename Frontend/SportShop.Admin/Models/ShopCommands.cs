@@ -59,6 +59,9 @@ public class Form(IFormCollection f)
 // Xử lý mọi thao tác ghi của Web Admin vào MySQL trong transaction qua Run().
 public class ShopCommands
 {
+    // Số chương trình khuyến mãi tối đa được diễn ra cùng một thời điểm; trigger trg_ctkm_gioi_han_* trong migration 014 giữ cùng con số này.
+    public const int MaxConcurrentPromotions = 2;
+
     readonly string _cs;
     readonly string _imagesDir;
     readonly string _uploadsDir;
@@ -117,7 +120,7 @@ public class ShopCommands
                 """, "v", "l", "d")],
             "bienthe" => Q($"""
                 SELECT bt.ma_bien_the v,
-                       CONCAT(sp.ten_san_pham, IF(CONCAT_WS('', bt.kich_co, bt.mau_sac) = '', '', CONCAT(' (', CONCAT_WS(' / ', bt.kich_co, bt.mau_sac), ')'))) l,
+                       CONCAT('SP', LPAD(sp.ma_san_pham, 3, '0'), ' · ', sp.ten_san_pham, IF(CONCAT_WS('', bt.kich_co, bt.mau_sac) = '', '', CONCAT(' (', CONCAT_WS(' / ', bt.kich_co, bt.mau_sac), ')'))) l,
                        CONCAT(
                            GREATEST(0, bt.gia_ban - ROUND(bt.gia_ban * COALESCE((
                                SELECT MAX(k.phan_tram_giam) FROM KM_THEO_SP k JOIN CTKM ct ON ct.ma_ctkm = k.ma_ctkm
@@ -1021,7 +1024,7 @@ public class ShopCommands
         return number;
     }
 
-    // Thêm/sửa chương trình khuyến mãi CTKM kèm đồng thời cả 3 nhóm chi tiết: KM_THEO_SP, KM_THEO_DH và KM_THEO_VOUCHER.
+    // Thêm/sửa CTKM kèm KM_THEO_SP, KM_THEO_DH, KM_THEO_VOUCHER; mức đơn cao hơn phải giảm nhiều hơn, trạng thái 'hoat_dong' phải qua EnsurePromotionSlot().
     string SavePromotion(MySqlConnection c, MySqlTransaction tx, int id, Form f)
     {
         string name = f.S("ten_ctkm"), status = f.S("trang_thai");
@@ -1102,6 +1105,14 @@ public class ShopCommands
             if (c.ExecuteScalar<int>("SELECT COUNT(*) FROM KM_THEO_VOUCHER WHERE ma_voucher=@code AND ma_ctkm<>@id", new { code = vc.Code, id }, tx) > 0)
                 throw new UserError($"Mã voucher \"{vc.Code}\" đã tồn tại ở chương trình khác.");
 
+        // Mức hóa đơn cao hơn phải giảm nhiều hơn, tránh khách mua nhiều lại được giảm ít hơn.
+        var tiersSorted = dhRows.OrderBy(r => r.Threshold).ToList();
+        for (int i = 1; i < tiersSorted.Count; i++)
+            if (tiersSorted[i].Pct <= tiersSorted[i - 1].Pct)
+                throw new UserError($"Mức hóa đơn {tiersSorted[i].Threshold:N0}đ phải có phần trăm giảm lớn hơn mức {tiersSorted[i - 1].Threshold:N0}đ ({tiersSorted[i - 1].Pct:0.##}%).");
+
+        if (status == "hoat_dong") EnsurePromotionSlot(c, tx, id, start.Value, end.Value, spRows.Select(r => r.ProductId).ToList());
+
         // Giữ nguyên giá trị enum hợp lệ với ràng buộc CK_CTKM_LOAI hiện có trong CSDL.
         string type = vcRows.Count > 0 ? "theo_voucher" : dhRows.Count > 0 ? "theo_don_hang" : "theo_san_pham";
 
@@ -1129,6 +1140,33 @@ public class ShopCommands
         foreach (var vc in vcRows)
             c.Execute("INSERT INTO KM_THEO_VOUCHER (ma_ctkm, ma_voucher, phan_tram_giam) VALUES (@id, @voucher, @pct)", new { id, voucher = vc.Code, pct = vc.Pct }, tx);
         return $"Đã lưu chương trình khuyến mãi \"{name}\".";
+    }
+
+    // Chặn CTKM 'hoat_dong' khi start – end trùng 2 chương trình đang chạy hoặc trùng sản phẩm của chương trình chạy cùng lúc; FOR UPDATE để hai lần lưu song song không cùng lọt.
+    static void EnsurePromotionSlot(MySqlConnection c, MySqlTransaction tx, int id, DateTime start, DateTime end, List<int> productIds)
+    {
+        var others = c.Query<(int Id, string Name, DateTime Start, DateTime End)>("""
+            SELECT ma_ctkm, ten_ctkm, ngay_bat_dau, ngay_ket_thuc FROM CTKM
+            WHERE trang_thai = 'hoat_dong' AND ma_ctkm <> @id AND ngay_bat_dau <= @end AND ngay_ket_thuc >= @start
+            ORDER BY ngay_bat_dau FOR UPDATE
+            """, new { id, start, end }, tx).ToList();
+        // Số chương trình chạy cùng lúc chỉ tăng tại ngày bắt đầu của một chương trình, nên chỉ cần đếm tại các mốc đó.
+        foreach (var at in others.Select(o => o.Start < start ? start : o.Start).Append(start).Distinct())
+        {
+            var running = others.Where(o => o.Start <= at && o.End >= at).ToList();
+            if (running.Count >= MaxConcurrentPromotions)
+                throw new UserError($"Chỉ được tối đa {MaxConcurrentPromotions} chương trình khuyến mãi diễn ra cùng lúc. Ngày {at:dd/MM/yyyy HH:mm} đã có: "
+                    + string.Join(", ", running.Select(o => $"\"{o.Name}\" ({o.Start:dd/MM/yyyy} – {o.End:dd/MM/yyyy})"))
+                    + ". Hãy đổi thời gian áp dụng, ngừng bớt chương trình hoặc lưu ở trạng thái Ngừng.");
+        }
+        if (productIds.Count == 0 || others.Count == 0) return;
+        var clash = c.Query<(string Product, string Program)>("""
+            SELECT sp.ten_san_pham, ct.ten_ctkm FROM KM_THEO_SP k
+            JOIN CTKM ct ON ct.ma_ctkm = k.ma_ctkm JOIN SAN_PHAM sp ON sp.ma_san_pham = k.ma_san_pham
+            WHERE k.ma_ctkm IN @ids AND k.ma_san_pham IN @productIds ORDER BY sp.ten_san_pham LIMIT 1
+            """, new { ids = others.Select(o => o.Id).ToList(), productIds }, tx).ToList();
+        if (clash.Count > 0)
+            throw new UserError($"Sản phẩm \"{clash[0].Product}\" đã được giảm giá trong chương trình \"{clash[0].Program}\" diễn ra cùng thời gian; mỗi sản phẩm chỉ thuộc một chương trình đang chạy.");
     }
 
     // Thêm/sửa chiến dịch thông báo trong CHIEN_DICH_THONG_BAO (kênh email / sms / app, nhóm khách, khuyến mãi gắn kèm).
@@ -1414,6 +1452,9 @@ public class ShopCommands
                 {
                     var name = c.ExecuteScalar<string>("SELECT ten_ctkm FROM CTKM WHERE ma_ctkm=@id AND trang_thai='ngung'", new { id }, tx)
                         ?? throw new UserError("Không tìm thấy chương trình đã ngừng.");
+                    var range = c.QuerySingle<(DateTime Start, DateTime End)>("SELECT ngay_bat_dau, ngay_ket_thuc FROM CTKM WHERE ma_ctkm=@id", new { id }, tx);
+                    EnsurePromotionSlot(c, tx, id, range.Start, range.End,
+                        c.Query<int>("SELECT ma_san_pham FROM KM_THEO_SP WHERE ma_ctkm=@id", new { id }, tx).ToList());
                     c.Execute("UPDATE CTKM SET trang_thai='hoat_dong' WHERE ma_ctkm=@id", new { id }, tx);
                     return $"Chương trình \"{name}\" đã hoạt động trở lại.";
                 }

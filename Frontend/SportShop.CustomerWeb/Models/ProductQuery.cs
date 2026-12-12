@@ -31,7 +31,6 @@ public class ProductQuery
     /// <summary>Các từ trong ô tìm kiếm (tối đa 6 từ).</summary>
     public string[] Words => (Keyword ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(6).ToArray();
 
-    public bool HasKeyword => Words.Length > 0;
 
     /// <summary>Các từ cần loại trừ (tối đa 6 từ).</summary>
     public string[] NotWords => (NotKeyword ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(6).ToArray();
@@ -42,18 +41,4 @@ public class ProductQuery
     /// <summary>Có dùng bộ lọc nâng cao (khoảng giá, size, màu, điều kiện Không, từ khóa HOẶC) không.</summary>
     public bool IsAdvanced => HasVariantFilter || NotWords.Length > 0 || (NotCategory && Category != null) || (AnyWord && Words.Length > 1);
 
-    /// <summary>Mô tả ngắn các điều kiện nâng cao đang dùng, ví dụ "Giá từ 100.000₫ đến 500.000₫ · Size M".</summary>
-    public string AdvancedSummary()
-    {
-        var parts = new List<string>();
-        if (MinPrice is > 0 && MaxPrice is > 0) parts.Add($"Giá từ {Fmt.Money(MinPrice.Value)} đến {Fmt.Money(MaxPrice.Value)}");
-        else if (MinPrice is > 0) parts.Add($"Giá từ {Fmt.Money(MinPrice.Value)}");
-        else if (MaxPrice is > 0) parts.Add($"Giá đến {Fmt.Money(MaxPrice.Value)}");
-        if (!string.IsNullOrWhiteSpace(Size)) parts.Add((NotSize ? "Không có size " : "Size ") + Size);
-        if (!string.IsNullOrWhiteSpace(Color)) parts.Add((NotColor ? "Không có màu " : "Màu ") + Color);
-        if (NotCategory && Category != null) parts.Add("Loại trừ loại đã chọn");
-        if (AnyWord && Words.Length > 1) parts.Add("Có một trong các từ \"" + string.Join(' ', Words) + "\"");
-        if (NotWords.Length > 0) parts.Add("Không chứa \"" + string.Join(' ', NotWords) + "\"");
-        return string.Join(" · ", parts);
-    }
 }

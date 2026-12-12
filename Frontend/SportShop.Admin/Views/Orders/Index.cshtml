@@ -1,0 +1,69 @@
+@model TablePage
+@{
+    ViewData["Title"] = Model.Title;
+    var s = Model.Sections[0];
+    var statuses = new[] { "Chờ xác nhận", "Đang chuẩn bị", "Đang giao", "Đã giao", "Đã hủy" };
+    // Viết số điện thoại 10 số thành nhóm 4-3-3 cho dễ đọc; số khác độ dài giữ nguyên.
+    string Phone(string p) => p.Length == 10 && p.All(char.IsDigit) ? $"{p[..4]} {p[4..7]} {p[7..]}" : p;
+}
+<div class="page-head ord-head">
+    <div>
+        <h1 class="page-title">@Model.Title</h1>
+        <p class="page-sub">@Model.Subtitle</p>
+    </div>
+    <button type="button" class="btn-primary" data-crud="create" data-entity="order">@Icons.Svg("plus", 18) @s.AddLabel</button>
+</div>
+
+<section class="card dtable tbl-orders" id="tbl1" data-pagesize="@s.PageSize" data-noun="đơn hàng" data-filter="@System.Text.Json.JsonSerializer.Serialize(s.Filter, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase })">
+    <div class="toolbar">
+        <label class="search">
+            @Icons.Svg("search", 18)
+            <input type="search" placeholder="Tìm kiếm mã đơn, tên khách hàng, số điện thoại..." autocomplete="off" />
+            <kbd>Ctrl K</kbd>
+        </label>
+        <button type="button" class="btn-outline js-adv" aria-expanded="false">@Icons.Svg("bookmark", 16) Bộ lọc đã lưu</button>
+    </div>
+    <div class="seg-tabs" role="tablist" aria-label="Lọc theo trạng thái đơn" data-col="7">
+        <button type="button" role="tab" class="on" aria-selected="true" data-v="">Tất cả</button>
+        @foreach (var label in statuses)
+        {
+            <button type="button" role="tab" aria-selected="false" data-v="@label">@label</button>
+        }
+    </div>
+    <div class="adv-panel" hidden></div>
+
+    <div class="table-wrap">
+        <table class="tbl">
+            <thead>
+                <tr>
+                    @foreach (var c in s.Columns) { <th>@c</th> }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var r in s.Rows)
+                {
+                    var phone = r.Data?.GetValueOrDefault("phone") ?? "";
+                    <tr data-peek="@r.Url" data-f="@System.Text.Json.JsonSerializer.Serialize(r.Data)" data-search="@phone">
+                        <td class="ord-code">@r.Cells[0]</td>
+                        <td><div class="ord-cust">@r.Cells[1]</div>@if (phone != "") { <small class="ord-phone">@Phone(phone)</small> }</td>
+                        <td class="ord-date">@r.Cells[2].Replace(" · ", " • ")</td>
+                        <td class="ord-money ord-sub">@r.Cells[3]</td>
+                        @if (r.Cells[4] == Fmt.Money(0)) { <td class="ord-money ord-zero">0đ</td> } else { <td class="ord-money ord-disc">-@r.Cells[4]</td> }
+                        <td class="ord-money ord-total">@r.Cells[5]</td>
+                        <td>@Fmt.Cell(r.Cells[6])</td>
+                        <td>@Fmt.Cell(r.Cells[7])</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        @if (s.Rows.Count == 0)
+        {
+            <div class="empty">Chưa có đơn hàng nào</div>
+        }
+    </div>
+
+    <div class="pager-bar">
+        <span class="count"></span>
+        <div class="pager"></div>
+    </div>
+</section>
